@@ -1,0 +1,12 @@
+# ╔══════════════════════════════════════════════════════════════════════════╗
+# ║ ▓▒░· MFAMS EDGE FINDER // RUNTIME DEPENDENCIES                      ·░▒▓ ║
+# ╚══════════════════════════════════════════════════════════════════════════╝
+pyarrow>=15.0.0          # Zstd-compressed columnar Parquet L2 tick recorder & replay reader
+fastapi>=0.110.0         # Local HTTP + WebSocket push bridge (`edge_finder/server.py`)
+uvicorn[standard]>=0.29.0 # ASGI server hosting `http://127.0.0.1:8000` & `ws://127.0.0.1:8000/ws`
+websockets>=12.0         # Live dual-venue TLS WebSockets (`Kalshi WS v2` + `Polymarket CLOB WS`)
+cryptography>=42.0.0     # Kalshi Ed25519 (Oct 2026+) & legacy RSA-PSS SHA-256 header signing
+duckdb>=1.0.0            # Optional vectorized SQL analytics directly over `data/ticks/**/*.parquet`
+
+tzdata>=2024.1
+httpx2

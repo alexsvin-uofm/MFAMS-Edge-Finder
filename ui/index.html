@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<!--
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ ▓▒░· MFAMS EDGE FINDER // PROGRESSIVE-DISCLOSURE COCKPIT UI (v1.5)      ·░▒▓ ║
+║ ──── Cloud-Light (#eceef3) & Slate-Dark (#13161c) · Multi-Level L2 VWAP ──── ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+UI ARCHITECTURE & REFINEMENTS (v1.5):
+  1. Single-Focus Hierarchy (Robinhood Home Ergonomics):
+     Opens on Overall Portfolio Equity ($10,000 paper baseline); clicking any pulled
+     event progressively discloses Venue Prices or Top-5 L2 Order Book Depth.
+  2. True Multi-Level L2 VWAP Walk (Kyle's Lambda Depth Concavity):
+     Changing Default Paper Clip Size (10 / 50 / 100 / 250 contracts) walks the 5
+     resting levels on Kalshi and Polymarket to compute exact size-dependent VWAP
+     slippage and quadratic Bernoulli fees `c * P * (1 - P)`.
+  3. Interactive Timeline Scrubber, Hover Crosshairs & Signal Regime Tags:
+     Drag the inline step slider (Steps 0-80), hover either Portfolio or Venue Prices
+     charts for exact tick readouts, or toggle Simulated Live Stream in Data Feeds.
+-->
+<html lang="en" data-theme="cloud">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MFAMS Edge Finder — Cross-Venue L2 &amp; Paper Execution Cockpit</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.1.0/400.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.1.0/500.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.1.0/600.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.1.0/700.css">
+  <style>
+    :root {
+      --bg-canvas: #eceef3;
+      --bg-surface: #ffffff;
+      --bg-elevated: #f5f7fa;
+      --bg-hover: #edf0f6;
+      --border: rgba(23, 26, 34, 0.06);
+      --border-strong: rgba(23, 26, 34, 0.13);
+      --ink-1: #171921;
+      --ink-2: #5f6675;
+      --ink-3: #8c94a4;
+
+      --pill-charcoal: #181a20;
+      --pill-charcoal-ink: #ffffff;
+
+      --gain: #22b861;
+      --gain-deep: #15944a;
+      --gain-tint: #e6f8ed;
+      --loss: #ea645c;
+      --loss-tint: #fdeceb;
+      --warn-deep: #b45309;
+      --warn-tint: #fef3c7;
+      --kalshi: #5b5bd6;
+      --kalshi-tint: #ede9fe;
+      --poly: #e68a2e;
+      --poly-tint: #ffedd5;
+
+      --shadow-card: 0 4px 22px rgba(17, 24, 39, 0.035);
+      --shadow-float: 0 12px 28px rgba(17, 24, 39, 0.09), 0 2px 6px rgba(17, 24, 39, 0.04);
+
+      --font: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --radius-lg: 26px;
+      --radius-md: 18px;
+      --radius-sm: 12px;
+    }
+
+    html[data-theme="slate"] {
+      --bg-canvas: #13161c;
+      --bg-surface: #1b1f27;
+      --bg-elevated: #232833;
+      --bg-hover: #2a303d;
+      --border: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --ink-1: #f1f3f8;
+      --ink-2: #9ba3b4;
+      --ink-3: #6d7586;
+
+      --pill-charcoal: #f1f3f8;
+      --pill-charcoal-ink: #151820;
+
+      --gain: #34d378;
+      --gain-deep: #34d378;
+      --gain-tint: rgba(52, 211, 120, 0.15);
+      --loss: #f2746d;
+      --loss-tint: rgba(242, 116, 109, 0.15);
+      --warn-deep: #fbbf24;
+      --warn-tint: rgba(251, 191, 36, 0.16);
+      --kalshi: #8b8bf5;
+      --kalshi-tint: rgba(139, 139, 245, 0.16);
+      --poly: #f5a34c;
+      --poly-tint: rgba(245, 163, 76, 0.16);
+
+      --shadow-card: 0 6px 24px rgba(0, 0, 0, 0.24);
+      --shadow-float: 0 14px 32px rgba(0, 0, 0, 0.42);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--ink-1);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .num { font-variant-numeric: tabular-nums lining-nums; }
+
+    .app-wrap {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+    }
+    @media (max-width: 640px) {
+      .app-wrap { padding: 14px 14px 36px; }
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+    .feed-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+      padding: 6px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .feed-pill:hover { background: var(--bg-elevated); }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--gain);
+      transition: transform 0.2s;
+    }
+    .live-dot.pulsing {
+      box-shadow: 0 0 0 4px var(--gain-tint);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-1);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+      border-radius: 999px;
+      padding: 8px 16px;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--bg-elevated); }
+    .btn-primary {
+      background: var(--pill-charcoal);
+      color: var(--pill-charcoal-ink);
+      border-color: var(--pill-charcoal);
+    }
+    .btn-primary:hover { opacity: 0.88; background: var(--pill-charcoal); }
+    .btn-gain {
+      background: var(--gain-tint);
+      color: var(--gain-deep);
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .btn-gain:hover { opacity: 0.88; background: var(--gain-tint); }
+    .btn-ghost {
+      background: var(--bg-surface);
+      color: var(--ink-2);
+      font-weight: 500;
+    }
+
+    .hero-card {
+      background: var(--bg-surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      padding: 24px 26px 20px;
+      margin-bottom: 16px;
+    }
+    .hero-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .breadcrumb {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-3);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .back-link {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: var(--kalshi);
+      font-family: var(--font);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .back-link:hover { text-decoration: underline; }
+
+    .hero-number {
+      font-size: 38px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums lining-nums;
+    }
+    @media (max-width: 520px) {
+      .hero-number { font-size: 30px; }
+    }
+    .hero-delta {
+      font-size: 13px;
+      font-weight: 500;
+      margin-top: 5px;
+      font-variant-numeric: tabular-nums lining-nums;
+    }
+
+    .seg-bar {
+      display: inline-flex;
+      background: var(--bg-elevated);
+      padding: 4px;
+      border-radius: 999px;
+      gap: 2px;
+    }
+    .seg-tab {
+      font-family: var(--font);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+      background: transparent;
+      border: 0;
+      border-radius: 999px;
+      padding: 6px 14px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+    .seg-tab.active {
+      background: var(--pill-charcoal);
+      color: var(--pill-charcoal-ink);
+    }
+
+    .stage-wrap {
+      position: relative;
+      height: 244px;
+      width: 100%;
+    }
+    #main-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .l2-clean-view {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      padding: 6px 0 2px;
+    }
+    .l2-clean-view.active { display: flex; }
+    .l2-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 680px) {
+      .l2-split { grid-template-columns: 1fr; }
+    }
+    .l2-col-box {
+      background: var(--bg-elevated);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+    .l2-col-hdr {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-2);
+      margin-bottom: 8px;
+    }
+    .l2-level {
+      position: relative;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
+      border-radius: 10px;
+      margin-bottom: 5px;
+      overflow: hidden;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .l2-level:last-child { margin-bottom: 0; }
+    .l2-level.consumed {
+      outline: 1.5px solid var(--border-strong);
+    }
+    .l2-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      border-radius: 10px;
+      pointer-events: none;
+    }
+    .l2-level span {
+      position: relative;
+      z-index: 1;
+    }
+
+    .stage-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 14px;
+      margin-top: 8px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .legend-items {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      flex-wrap: wrap;
+    }
+    .dot-swatch {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .replay-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .step-scrubber {
+      width: 112px;
+      accent-color: var(--pill-charcoal);
+      cursor: pointer;
+    }
+    .mini-btn {
+      font-family: var(--font);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-1);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      cursor: pointer;
+      transition: background 0.14s;
+      white-space: nowrap;
+    }
+    .mini-btn:hover { background: var(--bg-hover); }
+
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 860px) {
+      .metrics-row { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 480px) {
+      .metrics-row { grid-template-columns: 1fr; }
+    }
+    .metric-card {
+      background: var(--bg-surface);
+      border-radius: 22px;
+      box-shadow: var(--shadow-card);
+      padding: 18px 20px;
+    }
+    .metric-lbl {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+      margin-bottom: 8px;
+    }
+    .mini-badge-sq {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .metric-val {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+    .metric-sub {
+      font-size: 12px;
+      color: var(--ink-3);
+      margin-top: 4px;
+      font-weight: 500;
+    }
+    .soft-gauge {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .soft-gauge-bar {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--gain);
+      transition: width 0.25s ease;
+    }
+
+    .lists-grid {
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 16px;
+    }
+    @media (max-width: 860px) {
+      .lists-grid { grid-template-columns: 1fr; }
+    }
+    .list-card {
+      background: var(--bg-surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .list-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .list-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+    .list-sub {
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+    .inner-well {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .market-item, .trade-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      border-radius: 16px;
+      background: var(--bg-elevated);
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, transform 0.12s;
+    }
+    .market-item:hover, .trade-item:hover {
+      background: var(--bg-hover);
+    }
+    .market-item.active, .trade-item.popped {
+      background: var(--bg-surface);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-card);
+    }
+    .item-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+    .pastel-sq {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .item-main { min-width: 0; }
+    .item-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .item-meta {
+      font-size: 12px;
+      color: var(--ink-3);
+      margin-top: 2px;
+    }
+    .edge-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .edge-pill.positive {
+      background: var(--gain-tint);
+      color: var(--gain-deep);
+    }
+    .edge-pill.quarantine {
+      background: var(--warn-tint);
+      color: var(--warn-deep);
+    }
+    .edge-pill.neutral {
+      background: var(--bg-surface);
+      color: var(--ink-3);
+    }
+
+    .market-action-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .market-action-bar.visible { display: flex; }
+
+    .empty-state {
+      text-align: center;
+      padding: 26px 16px;
+      color: var(--ink-2);
+      font-size: 13px;
+    }
+    .empty-state p { margin: 0 0 12px; }
+
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 18, 25, 0.34);
+      backdrop-filter: blur(2px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 40;
+    }
+    .backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .drawer {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      bottom: 14px;
+      width: min(410px, calc(100vw - 28px));
+      background: var(--bg-surface);
+      border-radius: 24px;
+      box-shadow: var(--shadow-float);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      transform: translateX(110%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 50;
+      overflow-y: auto;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .drawer-title {
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .close-btn {
+      font-family: var(--font);
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--bg-elevated);
+      color: var(--ink-1);
+      border: 0;
+      border-radius: 999px;
+      padding: 6px 14px;
+      cursor: pointer;
+    }
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .field-lbl {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      background: var(--bg-elevated);
+      border-radius: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .check-row input {
+      accent-color: var(--pill-charcoal);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+    .receipt-kv {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13.5px;
+    }
+    .receipt-kv span:first-child { color: var(--ink-2); }
+    .receipt-box {
+      background: var(--bg-elevated);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      font-size: 13px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translate(-50%, 12px);
+      background: var(--pill-charcoal);
+      color: var(--pill-charcoal-ink);
+      padding: 9px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s, transform 0.18s;
+      z-index: 60;
+      max-width: 92vw;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+    <!-- Minimal Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-title">Edge Finder</span>
+        <button type="button" class="feed-pill" id="btn-status-pill" title="Configure active data feeds">
+          <span class="live-dot" id="live-dot"></span>
+          <span id="status-pill-txt" class="num">Replay · 6 markets pulled</span>
+        </button>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn btn-ghost" id="btn-theme">Slate Mode</button>
+        <button type="button" class="btn btn-primary" id="btn-open-feeds">Data Feeds</button>
+      </div>
+    </header>
+
+    <!-- Centerpiece Card: Portfolio Equity Curve First -->
+    <section class="hero-card" aria-label="Primary visualization">
+      <div class="hero-top">
+        <div>
+          <div class="breadcrumb" id="hero-breadcrumb">Portfolio Performance · Paper Account</div>
+          <div class="hero-number num" id="hero-value">$10,000.00</div>
+          <div class="hero-delta num" id="hero-delta">$0.00 (0.00%) · Scrub timeline or run backtest pass</div>
+        </div>
+
+        <div class="viz-controls">
+          <div class="seg-bar" role="tablist" aria-label="Select visualized data">
+            <button type="button" class="seg-tab active" id="viz-portfolio">Portfolio</button>
+            <button type="button" class="seg-tab" id="viz-prices">Venue Prices</button>
+            <button type="button" class="seg-tab" id="viz-l2">Order Book (L2)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Canvas Chart Stage -->
+      <div class="stage-wrap" id="canvas-stage">
+        <canvas id="main-canvas"></canvas>
+      </div>
+
+      <!-- Clean L2 Depth Stage -->
+      <div class="l2-clean-view" id="l2-stage">
+        <div style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; color: var(--ink-2);" class="num">
+          <span id="l2-market-label">Michigan @ Villanova · Top 5 Levels</span>
+          <span id="l2-fee-note">VWAP Fee + Depth Slippage</span>
+        </div>
+        <div class="l2-split" id="l2-columns"></div>
+      </div>
+
+      <div class="stage-legend">
+        <div class="legend-items" id="legend-items">
+          <span><span class="dot-swatch" style="background: var(--gain);"></span>Account Equity ($10,000 start)</span>
+        </div>
+        <div class="replay-inline">
+          <span class="num" style="color: var(--ink-3); font-size: 12px; font-weight: 600;" id="tick-label">Step 38 / 80</span>
+          <input type="range" class="step-scrubber" id="step-slider" min="0" max="80" value="38" aria-label="Replay timeline step">
+          <button type="button" class="mini-btn" id="btn-step">Step +1</button>
+          <button type="button" class="mini-btn" id="btn-play">Play Replay</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4-Stat Overall Performance Strip -->
+    <section class="metrics-row" aria-label="Overall performance metrics">
+      <div class="metric-card">
+        <div class="metric-lbl">
+          <span>Net Return</span>
+          <span class="mini-badge-sq" style="background: var(--gain-tint); color: var(--gain-deep);">↑</span>
+        </div>
+        <div class="metric-val num" id="stat-return">$0.00</div>
+        <div class="metric-sub num" id="stat-return-pct">0.00% on $10,000</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-lbl">
+          <span>Gaps Surviving Fees</span>
+        </div>
+        <div class="metric-val num" id="stat-surviving">2 / 6</div>
+        <div class="soft-gauge"><div class="soft-gauge-bar" id="surviving-bar" style="width: 33%;"></div></div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-lbl">
+          <span>Paper Trades</span>
+          <span class="mini-badge-sq" style="background: var(--kalshi-tint); color: var(--kalshi);">#</span>
+        </div>
+        <div class="metric-val num" id="stat-trades">0</div>
+        <div class="metric-sub num" id="stat-fees-paid">$0.00 total fees paid</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-lbl">
+          <span>Available Cash</span>
+        </div>
+        <div class="metric-val num" id="stat-cash">$10,000.00</div>
+        <div class="metric-sub num" id="stat-clip">Default clip: 50 contracts (VWAP)</div>
+      </div>
+    </section>
+
+    <!-- Lower Two-Column Layout: Pulled Markets & Paper Trades -->
+    <section class="lists-grid">
+      <div class="list-card">
+        <div class="list-hdr">
+          <div>
+            <div class="list-title">Pulled Markets</div>
+            <div class="list-sub">Click an event to inspect dual-venue curves or 5-level VWAP depth</div>
+          </div>
+          <span class="list-sub num" style="font-weight: 600;" id="pulled-count-lbl">6 active</span>
+        </div>
+        <div class="inner-well" id="markets-list"></div>
+        <div class="market-action-bar" id="market-action-bar">
+          <div class="num" style="font-size: 12.5px; font-weight: 600; color: var(--ink-2);" id="selected-summary">
+            Selected: Michigan @ Villanova
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="mini-btn" id="btn-inspect-market">View L2 Book</button>
+            <button type="button" class="btn btn-gain" style="padding: 6px 14px; font-size: 12.5px;" id="btn-trade-selected">Paper Trade (50c)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="list-card">
+        <div class="list-hdr">
+          <div>
+            <div class="list-title">Paper Trades</div>
+            <div class="list-sub">Click any fill to open its VWAP slippage &amp; fee receipt</div>
+          </div>
+          <button type="button" class="mini-btn" id="btn-run-pass">Run Backtest Pass</button>
+        </div>
+        <div class="inner-well" id="trades-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="backdrop" id="backdrop"></div>
+
+  <!-- Drawer 1: Data Feeds -->
+  <aside class="drawer" id="drawer-feeds" aria-label="Data Feeds Configuration">
+    <div class="drawer-hdr">
+      <div class="drawer-title">Data Feeds</div>
+      <button type="button" class="close-btn" id="close-feeds">Done</button>
+    </div>
+
+    <div class="field-group">
+      <div class="field-lbl">1. Stream Source</div>
+      <div class="seg-bar" style="width: 100%;">
+        <button type="button" class="seg-tab active" style="flex: 1;" id="src-hist">Historical Replay (PMXT L2)</button>
+        <button type="button" class="seg-tab" style="flex: 1;" id="src-live">Simulated Live Stream</button>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <div class="field-lbl">2. Event Categories to Pull</div>
+      <label class="check-row">
+        <span>NCAA Men's Basketball (KXNCAAMBGAME)</span>
+        <input type="checkbox" id="chk-ncaab" checked>
+      </label>
+      <label class="check-row">
+        <span>US Daily Weather (TWC / NWS Basis Guard)</span>
+        <input type="checkbox" id="chk-wx" checked>
+      </label>
+    </div>
+
+    <div class="field-group">
+      <div class="field-lbl">3. Polymarket Fee Schedule</div>
+      <div class="seg-bar" style="width: 100%;">
+        <button type="button" class="seg-tab active" style="flex: 1;" id="fee-global">Global CLOB (3% CBB)</button>
+        <button type="button" class="seg-tab" style="flex: 1;" id="fee-us">Polymarket US API (2.09%)</button>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <div class="field-lbl">4. Default Paper Clip Size (Walks L2 VWAP Ladder)</div>
+      <div class="seg-bar" style="width: 100%;">
+        <button type="button" class="seg-tab" style="flex: 1;" data-clip="10">10</button>
+        <button type="button" class="seg-tab active" style="flex: 1;" data-clip="50">50</button>
+        <button type="button" class="seg-tab" style="flex: 1;" data-clip="100">100</button>
+        <button type="button" class="seg-tab" style="flex: 1;" data-clip="250">250</button>
+      </div>
+    </div>
+
+    <div class="field-group" style="margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border);">
+      <div class="field-lbl">Session &amp; CSV Ledger Tools</div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <label class="mini-btn" for="file-import" style="flex: 1; text-align: center;">Import CSV</label>
+        <input type="file" id="file-import" accept=".csv,.json" style="display: none;">
+        <button type="button" class="mini-btn" id="btn-export" style="flex: 1;">Export Trades CSV</button>
+      </div>
+      <button type="button" class="mini-btn" id="btn-reset-all" style="width: 100%; margin-top: 6px;">Reset Session</button>
+    </div>
+  </aside>
+
+  <!-- Drawer 2: Trade Receipt -->
+  <aside class="drawer" id="drawer-trade" aria-label="Trade Details">
+    <div class="drawer-hdr">
+      <div class="drawer-title" id="trade-drawer-title">Trade Receipt</div>
+      <button type="button" class="close-btn" id="close-trade">Close</button>
+    </div>
+    <div id="trade-drawer-body"></div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const MARKETS = [
+        {
+          id: 'NCAAB-MICH-VILL',
+          short: 'UM',
+          pastelBg: '#ede9fe',
+          pastelInk: '#6d28d9',
+          name: 'Michigan @ Villanova',
+          date: 'Sat Nov 21 · NCAAB',
+          cat: 'NCAAB',
+          polyRate: 0.03,
+          ruleVerified: true,
+          ruleNote: 'Verified regulation + OT moneyline parity',
+          base: 56,
+          shockStep: 36,
+          shockAmp: 9,
+          leader: 'POLY'
+        },
+        {
+          id: 'NCAAB-UTAH-MINN',
+          short: 'UT',
+          pastelBg: '#e0f2fe',
+          pastelInk: '#0284c7',
+          name: 'Utah vs. Minnesota',
+          date: 'Sun Nov 22 · NCAAB',
+          cat: 'NCAAB',
+          polyRate: 0.03,
+          ruleVerified: true,
+          ruleNote: 'Verified regulation + OT moneyline parity',
+          base: 48,
+          shockStep: 35,
+          shockAmp: 8,
+          leader: 'KALSHI'
+        },
+        {
+          id: 'NCAAB-MICH-CREI',
+          short: 'MC',
+          pastelBg: '#ffedd5',
+          pastelInk: '#c2410c',
+          name: 'Michigan vs. Creighton',
+          date: 'Tue Nov 24 · Players Era',
+          cat: 'NCAAB',
+          polyRate: 0.03,
+          ruleVerified: true,
+          ruleNote: 'Verified neutral-court Las Vegas moneyline',
+          base: 52,
+          shockStep: 52,
+          shockAmp: 8,
+          leader: 'POLY'
+        },
+        {
+          id: 'NCAAB-BYU-WASH',
+          short: 'BW',
+          pastelBg: '#dcfce7',
+          pastelInk: '#15803d',
+          name: 'BYU vs. Washington',
+          date: 'Mon Nov 23 · NCAAB',
+          cat: 'NCAAB',
+          polyRate: 0.03,
+          ruleVerified: true,
+          ruleNote: 'Verified regulation + OT moneyline parity',
+          base: 61,
+          shockStep: 62,
+          shockAmp: -7,
+          leader: 'KALSHI'
+        },
+        {
+          id: 'NCAAB-ILL-WIN',
+          short: 'IL',
+          pastelBg: '#fce7f3',
+          pastelInk: '#be185d',
+          name: 'Illinois vs. Winthrop',
+          date: 'Mon Nov 23 · NCAAB',
+          cat: 'NCAAB',
+          polyRate: 0.03,
+          ruleVerified: true,
+          ruleNote: 'Verified regulation + OT moneyline parity',
+          base: 84,
+          shockStep: 46,
+          shockAmp: 6,
+          leader: 'KALSHI'
+        },
+        {
+          id: 'WX-CHI-HIGH',
+          short: 'WX',
+          pastelBg: '#fef3c7',
+          pastelInk: '#b45309',
+          name: 'Chicago High > 45°F',
+          date: 'Sun Nov 22 · Weather',
+          cat: 'WX',
+          polyRate: 0.05,
+          ruleVerified: false,
+          ruleNote: 'Quarantined: Kalshi TWC city station vs. Polymarket NWS KORD airport basis',
+          base: 54,
+          shockStep: 58,
+          shockAmp: 7,
+          leader: 'POLY'
+        }
+      ];
+
+      const MAX_STEPS = 80;
+      const state = {
+        step: 38,
+        playing: false,
+        timer: null,
+        liveSimTimer: null,
+        vizMode: 'PORTFOLIO',
+        selectedMarketId: MARKETS[0].id,
+        selectedTradeId: null,
+        pullNCAAB: true,
+        pullWX: true,
+        sourceMode: 'HIST',
+        polyVenue: 'GLOBAL',
+        clipSize: 50,
+        cash: 10000.00,
+        trades: [],
+        equityHistory: [],
+        seenKeys: {},
+        hoverIndex: null,
+        importedFile: null,
+        liveBridgeMarkets: null,
+        liveEventsProcessed: 0
+      };
+
+      for (let i = 0; i <= MAX_STEPS; i++) {
+        state.equityHistory.push(10000.00);
+      }
+
+      function clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+      }
+
+      function activeMarkets() {
+        if (Array.isArray(state.liveBridgeMarkets) && state.liveBridgeMarkets.length > 0) {
+          return state.liveBridgeMarkets;
+        }
+        return MARKETS.filter(m => {
+          if (m.cat === 'NCAAB' && !state.pullNCAAB) return false;
+          if (m.cat === 'WX' && !state.pullWX) return false;
+          return true;
+        });
+      }
+
+      /* Multi-level L2 VWAP Ladder Walk: captures Kyle's lambda depth slippage as clipSize grows */
+      function walkAskLadder(levels, targetContracts) {
+        let rem = targetContracts;
+        let costCents = 0;
+        let levelsUsed = 0;
+        for (let i = 0; i < levels.length && rem > 0; i++) {
+          const take = Math.min(rem, levels[i].size);
+          costCents += take * levels[i].price;
+          rem -= take;
+          if (take > 0) levelsUsed = i + 1;
+        }
+        if (rem > 0 && levels.length > 0) {
+          const penaltyPrice = Math.min(99, levels[levels.length - 1].price + 2);
+          costCents += rem * penaltyPrice;
+        }
+        return {
+          vwap: costCents / Math.max(1, targetContracts),
+          levelsUsed: Math.max(1, levelsUsed)
+        };
+      }
+
+      function evaluateBookQuote(m, kYes, pYes, kYesAsks, kNoAsks, pYesAsks, pNoAsks, clip) {
+        const polyRate = state.polyVenue === 'US' ? 0.02085 : (m.polyRate || 0.03);
+
+        const fillKA = walkAskLadder(kYesAsks, clip);
+        const fillPA = walkAskLadder(pNoAsks, clip);
+        const kFeeA = 0.07 * (fillKA.vwap / 100) * (1 - fillKA.vwap / 100) * 100;
+        const pFeeA = polyRate * (fillPA.vwap / 100) * (1 - fillPA.vwap / 100) * 100;
+        const netA = 100 - (fillKA.vwap + fillPA.vwap + kFeeA + pFeeA);
+
+        const fillPB = walkAskLadder(pYesAsks, clip);
+        const fillKB = walkAskLadder(kNoAsks, clip);
+        const pFeeB = polyRate * (fillPB.vwap / 100) * (1 - fillPB.vwap / 100) * 100;
+        const kFeeB = 0.07 * (fillKB.vwap / 100) * (1 - fillKB.vwap / 100) * 100;
+        const netB = 100 - (fillPB.vwap + fillKB.vwap + pFeeB + kFeeB);
+
+        const best = netA >= netB
+          ? {
+              leg1: 'Kalshi YES', p1: fillKA.vwap, f1: kFeeA, lv1: fillKA.levelsUsed,
+              leg2: 'Polymarket NO', p2: fillPA.vwap, f2: pFeeA, lv2: fillPA.levelsUsed,
+              totalFee: kFeeA + pFeeA,
+              gross: 100 - (fillKA.vwap + fillPA.vwap),
+              net: netA
+            }
+          : {
+              leg1: 'Polymarket YES', p1: fillPB.vwap, f1: pFeeB, lv1: fillPB.levelsUsed,
+              leg2: 'Kalshi NO', p2: fillKB.vwap, f2: kFeeB, lv2: fillKB.levelsUsed,
+              totalFee: pFeeB + kFeeB,
+              gross: 100 - (fillPB.vwap + fillKB.vwap),
+              net: netB
+            };
+
+        let regime = 'Equilibrium · Fee-Blocked';
+        if (!m.ruleVerified) {
+          regime = 'Oracle Basis · Quarantined';
+        } else if (best.net > 0.05) {
+          regime = Math.abs(kYes - pYes) >= 7 ? 'Big Mover · SCI Snipeable' : 'Lead-Lag · Executable';
+        }
+
+        return {
+          m,
+          kYes,
+          pYes,
+          kAsk: kYesAsks[0] ? kYesAsks[0].price : kYes + 1,
+          pNoTop: pNoAsks[0] ? pNoAsks[0].price : 100 - (pYes - 1),
+          kYesAsks,
+          pNoAsks,
+          best,
+          regime
+        };
+      }
+
+      function quotesAt(m, step, clipOverride) {
+        const clip = clipOverride || state.clipSize;
+        if (m.isLiveBridge) {
+          return evaluateBookQuote(
+            m,
+            m.kMid,
+            m.pMid,
+            m.kYesAsks,
+            m.kNoAsks,
+            m.pYesAsks,
+            m.pNoAsks,
+            clip
+          );
+        }
+
+        const wave = Math.round(Math.sin((step + m.base) * 0.16) * 1.4);
+        let kYes = m.base + wave;
+        let pYes = m.base + wave + ((step % 4 === 0) ? 1 : 0);
+
+        if (step >= m.shockStep) {
+          const dt = step - m.shockStep;
+          const catchup = clamp((dt - 1) / 7, 0, 1);
+          if (m.leader === 'POLY') {
+            pYes += m.shockAmp;
+            kYes += Math.round(m.shockAmp * catchup);
+          } else {
+            kYes += m.shockAmp;
+            pYes += Math.round(m.shockAmp * catchup);
+          }
+        }
+
+        kYes = clamp(kYes, 6, 94);
+        pYes = clamp(pYes, 6, 94);
+
+        const kAsk = clamp(kYes + 1, 7, 96);
+        const kBid = clamp(kYes - 1, 4, 93);
+        const pAsk = clamp(pYes + 1, 7, 96);
+        const pBid = clamp(pYes - 1, 4, 93);
+
+        const kYesAsks = [];
+        const kNoAsks = [];
+        const pYesAsks = [];
+        const pNoAsks = [];
+        for (let i = 0; i < 5; i++) {
+          kYesAsks.push({
+            price: clamp(kAsk + i, 7, 98),
+            size: 65 + i * 75 + ((m.base * 7 + step * 5 + i * 19) % 45)
+          });
+          kNoAsks.push({
+            price: clamp((100 - kBid) + i, 7, 98),
+            size: 60 + i * 70 + ((m.base * 3 + step * 7 + i * 13) % 40)
+          });
+          pYesAsks.push({
+            price: clamp(pAsk + i, 7, 98),
+            size: 80 + i * 85 + ((m.base * 11 + step * 3 + i * 17) % 50)
+          });
+          pNoAsks.push({
+            price: clamp((100 - pBid) + i, 7, 98),
+            size: 75 + i * 80 + ((m.base * 5 + step * 9 + i * 23) % 45)
+          });
+        }
+
+        return evaluateBookQuote(m, kYes, pYes, kYesAsks, kNoAsks, pYesAsks, pNoAsks, clip);
+      }
+
+      function recomputeEquityCurve() {
+        for (let s = 0; s <= MAX_STEPS; s++) {
+          let realizedPnl = 0;
+          for (let i = 0; i < state.trades.length; i++) {
+            const tr = state.trades[i];
+            if (s >= tr.step) {
+              realizedPnl += tr.lockedProfitUsd;
+            }
+          }
+          state.equityHistory[s] = 10000.00 + realizedPnl;
+        }
+      }
+
+      let toastTimeout = null;
+      function showToast(text) {
+        const el = document.getElementById('toast');
+        el.textContent = text;
+        el.classList.add('visible');
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => el.classList.remove('visible'), 2600);
+      }
+
+      function recordPaperTrade(q, originLabel) {
+        if (!q.m.ruleVerified) {
+          showToast('Blocked: Oracle station mismatch (Kalshi TWC vs. NWS KORD)');
+          return false;
+        }
+        const key = `${q.m.id}:${state.step}:${q.best.leg1}`;
+        if (state.seenKeys[key]) {
+          showToast('Duplicate fill blocked by idempotency key');
+          return false;
+        }
+        const unitOutlay = (q.best.p1 + q.best.p2 + q.best.totalFee) / 100;
+        const totalOutlay = unitOutlay * state.clipSize;
+        if (totalOutlay > state.cash) {
+          showToast('Insufficient paper cash for clip size');
+          return false;
+        }
+
+        const feeUsd = (q.best.totalFee * state.clipSize) / 100;
+        const lockedProfitUsd = (q.best.net * state.clipSize) / 100;
+
+        state.seenKeys[key] = true;
+        state.cash -= totalOutlay;
+
+        const trade = {
+          id: `TR-${String(101 + state.trades.length)}`,
+          step: state.step,
+          marketId: q.m.id,
+          short: q.m.short,
+          pastelBg: q.m.pastelBg,
+          pastelInk: q.m.pastelInk,
+          marketName: q.m.name,
+          ruleNote: q.m.ruleNote,
+          origin: originLabel,
+          contracts: state.clipSize,
+          leg1: q.best.leg1,
+          p1: Number(q.best.p1.toFixed(2)),
+          f1Usd: (q.best.f1 * state.clipSize) / 100,
+          leg2: q.best.leg2,
+          p2: Number(q.best.p2.toFixed(2)),
+          f2Usd: (q.best.f2 * state.clipSize) / 100,
+          grossCents: q.best.gross,
+          netCents: q.best.net,
+          feeUsd,
+          totalOutlay,
+          lockedProfitUsd,
+          hash: `idemp_${q.m.id.toLowerCase()}_s${state.step}_c${state.clipSize}`
+        };
+
+        state.trades.unshift(trade);
+        state.selectedTradeId = trade.id;
+        recomputeEquityCurve();
+        return trade;
+      }
+
+      function openTradeDrawer(tradeId) {
+        const tr = state.trades.find(t => t.id === tradeId);
+        if (!tr) return;
+        state.selectedTradeId = tradeId;
+        document.getElementById('trade-drawer-title').textContent = `${tr.id} · ${tr.marketName}`;
+        const sign = tr.lockedProfitUsd >= 0 ? '+' : '-';
+        const gainColor = tr.lockedProfitUsd >= 0 ? 'var(--gain-deep)' : 'var(--loss)';
+
+        document.getElementById('trade-drawer-body').innerHTML = `
+          <div class="receipt-box num">
+            <div style="font-size: 12px; font-weight: 600; color: var(--ink-2);">Locked Net Outcome (${tr.contracts} contracts VWAP)</div>
+            <div style="font-size: 28px; font-weight: 700; color: ${gainColor}; margin-top: 2px;">
+              ${sign}$${Math.abs(tr.lockedProfitUsd).toFixed(2)} (${tr.netCents >= 0 ? '+' : ''}${tr.netCents.toFixed(2)}¢ / c)
+            </div>
+          </div>
+
+          <div>
+            <div class="receipt-kv num"><span>Execution Step</span><span>Step ${tr.step} / ${MAX_STEPS} (${tr.origin})</span></div>
+            <div class="receipt-kv num"><span>Leg 1 VWAP Fill</span><span>${tr.leg1} @ ${Number(tr.p1).toFixed(2)}¢</span></div>
+            <div class="receipt-kv num"><span>Leg 1 Quadratic Fee</span><span>$${tr.f1Usd.toFixed(2)}</span></div>
+            <div class="receipt-kv num"><span>Leg 2 VWAP Fill</span><span>${tr.leg2} @ ${Number(tr.p2).toFixed(2)}¢</span></div>
+            <div class="receipt-kv num"><span>Leg 2 Quadratic Fee</span><span>$${tr.f2Usd.toFixed(2)}</span></div>
+            <div class="receipt-kv num"><span>Gross VWAP Gap</span><span>${tr.grossCents >= 0 ? '+' : ''}${tr.grossCents.toFixed(2)}¢</span></div>
+            <div class="receipt-kv num"><span>Collateral Locked</span><span>$${tr.totalOutlay.toFixed(2)} → $${tr.contracts.toFixed(2)} par</span></div>
+            <div class="receipt-kv num"><span>Idempotency Key</span><span style="color: var(--ink-3); font-size: 12px;">${tr.hash}</span></div>
+          </div>
+
+          <div class="receipt-box" style="color: var(--ink-2); font-size: 12.5px;">
+            <strong style="color: var(--ink-1);">Settlement Gate:</strong> ${tr.ruleNote}
+          </div>
+        `;
+        document.getElementById('backdrop').classList.add('open');
+        document.getElementById('drawer-trade').classList.add('open');
+        renderAll();
+      }
+
+      function closeDrawers() {
+        document.getElementById('backdrop').classList.remove('open');
+        document.getElementById('drawer-feeds').classList.remove('open');
+        document.getElementById('drawer-trade').classList.remove('open');
+      }
+
+      function renderFocalStage(pulledQuotes, selectedQuote) {
+        const canvasStage = document.getElementById('canvas-stage');
+        const l2Stage = document.getElementById('l2-stage');
+        const breadcrumb = document.getElementById('hero-breadcrumb');
+        const heroVal = document.getElementById('hero-value');
+        const heroDelta = document.getElementById('hero-delta');
+        const legend = document.getElementById('legend-items');
+        const inspectBtn = document.getElementById('btn-inspect-market');
+
+        document.getElementById('viz-portfolio').classList.toggle('active', state.vizMode === 'PORTFOLIO');
+        document.getElementById('viz-prices').classList.toggle('active', state.vizMode === 'PRICES');
+        document.getElementById('viz-l2').classList.toggle('active', state.vizMode === 'L2');
+        inspectBtn.textContent = state.vizMode === 'L2' ? 'View Prices' : 'View L2 Book';
+
+        const currentEquity = state.equityHistory[state.step] || 10000;
+
+        if (state.vizMode === 'PORTFOLIO') {
+          canvasStage.style.display = 'block';
+          l2Stage.classList.remove('active');
+          breadcrumb.textContent = state.importedFile
+            ? `Portfolio Performance · Imported ${state.importedFile}`
+            : 'Portfolio Performance · Paper Account';
+
+          const displayEq = state.hoverIndex !== null ? state.equityHistory[state.hoverIndex] : currentEquity;
+          const displayDiff = displayEq - 10000;
+          const displayStep = state.hoverIndex !== null ? state.hoverIndex : state.step;
+
+          heroVal.textContent = `$${displayEq.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          const sign = displayDiff >= 0 ? '+' : '-';
+          heroDelta.textContent = `${sign}$${Math.abs(displayDiff).toFixed(2)} (${sign}${Math.abs((displayDiff / 10000) * 100).toFixed(2)}%) · Through Step ${displayStep}`;
+          heroDelta.style.color = displayDiff > 0.005 ? 'var(--gain-deep)' : (displayDiff < -0.005 ? 'var(--loss)' : 'var(--ink-2)');
+
+          legend.innerHTML = `<span><span class="dot-swatch" style="background: var(--gain);"></span>Paper Portfolio Value (hover or scrub timeline)</span>`;
+          drawPortfolioCanvas();
+        } else if (state.vizMode === 'PRICES' && selectedQuote) {
+          canvasStage.style.display = 'block';
+          l2Stage.classList.remove('active');
+
+          const inspectStep = state.hoverIndex !== null ? Math.min(state.step, state.hoverIndex) : state.step;
+          const qDisp = quotesAt(selectedQuote.m, inspectStep);
+
+          breadcrumb.innerHTML = `<button type="button" class="back-link" id="btn-back-port">← Portfolio</button> <span>/ ${qDisp.m.name} · ${qDisp.regime}</span>`;
+          document.getElementById('btn-back-port').addEventListener('click', () => {
+            state.vizMode = 'PORTFOLIO';
+            renderAll();
+          });
+
+          const net = qDisp.best.net;
+          heroVal.textContent = `${net >= 0 ? '+' : ''}${net.toFixed(2)}¢ net (${state.clipSize}c VWAP)`;
+          heroDelta.textContent = `Step ${inspectStep}: Kalshi ${qDisp.kYes}¢ vs. Polymarket ${qDisp.pYes}¢ · Quadratic Fee ${qDisp.best.totalFee.toFixed(2)}¢`;
+          heroDelta.style.color = (net > 0 && qDisp.m.ruleVerified) ? 'var(--gain-deep)' : 'var(--ink-2)';
+
+          legend.innerHTML = `
+            <span><span class="dot-swatch" style="background: var(--kalshi);"></span>Kalshi Mid (${qDisp.kYes}¢)</span>
+            <span><span class="dot-swatch" style="background: var(--poly);"></span>Polymarket Mid (${qDisp.pYes}¢)</span>
+            <span><span class="dot-swatch" style="background: var(--gain);"></span>Green Ribbon = Fee-Surviving Window</span>
+          `;
+          drawMarketComparisonCanvas(selectedQuote.m);
+        } else if (selectedQuote) {
+          canvasStage.style.display = 'none';
+          l2Stage.classList.add('active');
+          breadcrumb.innerHTML = `<button type="button" class="back-link" id="btn-back-port2">← Portfolio</button> <span>/ ${selectedQuote.m.name} · 5-Level VWAP Depth</span>`;
+          document.getElementById('btn-back-port2').addEventListener('click', () => {
+            state.vizMode = 'PORTFOLIO';
+            renderAll();
+          });
+
+          heroVal.textContent = `${selectedQuote.best.p1.toFixed(1)}¢ + ${selectedQuote.best.p2.toFixed(1)}¢ VWAP`;
+          heroDelta.textContent = `${state.clipSize}c clip walks ${selectedQuote.best.lv1} Kalshi / ${selectedQuote.best.lv2} Poly level(s) · Net ${selectedQuote.best.net >= 0 ? '+' : ''}${selectedQuote.best.net.toFixed(2)}¢ after ${selectedQuote.best.totalFee.toFixed(2)}¢ fees`;
+          heroDelta.style.color = (selectedQuote.best.net > 0 && selectedQuote.m.ruleVerified) ? 'var(--gain-deep)' : 'var(--ink-2)';
+
+          document.getElementById('l2-market-label').textContent = `${selectedQuote.m.name} · Resting Ask Ladders (Outlined = Swept by ${state.clipSize}c Clip)`;
+          document.getElementById('l2-fee-note').textContent = `Quadratic Fee Hurdle: ${selectedQuote.best.totalFee.toFixed(2)}¢`;
+
+          legend.innerHTML = `
+            <span><span class="dot-swatch" style="background: var(--kalshi);"></span>Kalshi YES Asks</span>
+            <span><span class="dot-swatch" style="background: var(--poly);"></span>Polymarket Synthetic NO Asks (100 - YES Bid)</span>
+          `;
+
+          const maxSz = 450;
+          let remK = state.clipSize;
+          const kRows = selectedQuote.kYesAsks.map(l => {
+            const used = remK > 0;
+            remK -= l.size;
+            const w = clamp((l.size / maxSz) * 100, 8, 100);
+            return `<div class="l2-level ${used ? 'consumed' : ''} num"><div class="l2-fill" style="width:${w}%; background: var(--kalshi-tint);"></div><span>YES Ask ${l.price.toFixed(0)}¢</span><span>${l.size.toFixed(0)}c</span></div>`;
+          }).join('');
+
+          let remP = state.clipSize;
+          const pRows = selectedQuote.pNoAsks.map(l => {
+            const used = remP > 0;
+            remP -= l.size;
+            const w = clamp((l.size / maxSz) * 100, 8, 100);
+            return `<div class="l2-level ${used ? 'consumed' : ''} num"><div class="l2-fill" style="width:${w}%; background: var(--poly-tint);"></div><span>NO Ask ${l.price.toFixed(0)}¢</span><span>${l.size.toFixed(0)}c</span></div>`;
+          }).join('');
+
+          document.getElementById('l2-columns').innerHTML = `
+            <div class="l2-col-box">
+              <div class="l2-col-hdr"><span>Kalshi YES Ask Ladder</span><span>Resting Size</span></div>
+              ${kRows}
+            </div>
+            <div class="l2-col-box">
+              <div class="l2-col-hdr"><span>Polymarket NO Ask Ladder</span><span>Resting Size</span></div>
+              ${pRows}
+            </div>
+          `;
+        }
+      }
+
+      function setupCanvas() {
+        const canvas = document.getElementById('main-canvas');
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(260, Math.floor(rect.width));
+        const h = Math.max(180, Math.floor(rect.height));
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { canvas, ctx, w, h };
+      }
+
+      function drawPortfolioCanvas() {
+        const { ctx, w, h } = setupCanvas();
+        const styles = getComputedStyle(document.documentElement);
+        const colGain = styles.getPropertyValue('--gain').trim();
+        const colLoss = styles.getPropertyValue('--loss').trim();
+        const colBorder = styles.getPropertyValue('--border-strong').trim();
+        const colInk3 = styles.getPropertyValue('--ink-3').trim();
+
+        const slice = state.equityHistory.slice(0, Math.max(2, state.step + 1));
+        let minV = Math.min(...slice, 9995);
+        let maxV = Math.max(...slice, 10012);
+        const span = Math.max(10, maxV - minV);
+        minV -= span * 0.16;
+        maxV += span * 0.16;
+
+        const padL = 8, padR = 8, padT = 14, padB = 22;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+
+        const xOf = i => padL + (i / Math.max(1, MAX_STEPS)) * plotW;
+        const yOf = v => padT + (1 - (v - minV) / (maxV - minV)) * plotH;
+
+        const yBase = yOf(10000);
+        ctx.strokeStyle = colBorder;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.moveTo(padL, yBase);
+        ctx.lineTo(w - padR, yBase);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const endVal = slice[slice.length - 1];
+        const strokeCol = endVal >= 10000 ? colGain : colLoss;
+
+        const areaGrad = ctx.createLinearGradient(0, padT, 0, h - padB);
+        areaGrad.addColorStop(0, endVal >= 10000 ? 'rgba(34, 184, 97, 0.16)' : 'rgba(234, 100, 92, 0.16)');
+        areaGrad.addColorStop(1, 'rgba(34, 184, 97, 0.0)');
+
+        ctx.beginPath();
+        slice.forEach((v, i) => {
+          if (i === 0) ctx.moveTo(xOf(i), yOf(v));
+          else ctx.lineTo(xOf(i), yOf(v));
+        });
+        ctx.lineTo(xOf(slice.length - 1), h - padB);
+        ctx.lineTo(xOf(0), h - padB);
+        ctx.closePath();
+        ctx.fillStyle = areaGrad;
+        ctx.fill();
+
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 2.6;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        slice.forEach((v, i) => {
+          if (i === 0) ctx.moveTo(xOf(i), yOf(v));
+          else ctx.lineTo(xOf(i), yOf(v));
+        });
+        ctx.stroke();
+
+        const activeIdx = state.hoverIndex !== null ? clamp(state.hoverIndex, 0, slice.length - 1) : slice.length - 1;
+        const cx = xOf(activeIdx);
+        const cy = yOf(slice[activeIdx]);
+
+        if (state.hoverIndex !== null) {
+          ctx.strokeStyle = colBorder;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cx, padT);
+          ctx.lineTo(cx, h - padB);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = strokeCol;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = colInk3;
+        ctx.font = '600 11.5px Plus Jakarta Sans, Inter, sans-serif';
+        ctx.fillText('Step 0', padL, h - 4);
+        ctx.fillText(`Step ${MAX_STEPS}`, w - padR - 46, h - 4);
+      }
+
+      function drawMarketComparisonCanvas(market) {
+        const { ctx, w, h } = setupCanvas();
+        const styles = getComputedStyle(document.documentElement);
+        const colK = styles.getPropertyValue('--kalshi').trim();
+        const colP = styles.getPropertyValue('--poly').trim();
+        const colBorder = styles.getPropertyValue('--border').trim();
+        const colBorderStrong = styles.getPropertyValue('--border-strong').trim();
+        const colInk3 = styles.getPropertyValue('--ink-3').trim();
+
+        const pts = [];
+        let minP = 99, maxP = 1;
+        const endStep = Math.max(2, state.step);
+        for (let s = 0; s <= endStep; s++) {
+          const q = quotesAt(market, s);
+          pts.push(q);
+          minP = Math.min(minP, q.kYes, q.pYes);
+          maxP = Math.max(maxP, q.kYes, q.pYes);
+        }
+        minP = Math.max(2, minP - 5);
+        maxP = Math.min(98, maxP + 5);
+
+        const padL = 36, padR = 10, padT = 12, padB = 22;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+
+        const xOf = s => padL + (s / MAX_STEPS) * plotW;
+        const yOf = val => padT + (1 - (val - minP) / Math.max(1, maxP - minP)) * plotH;
+
+        ctx.strokeStyle = colBorder;
+        ctx.fillStyle = colInk3;
+        ctx.font = '600 11px Plus Jakarta Sans, Inter, sans-serif';
+        for (let g = 0; g <= 2; g++) {
+          const v = Math.round(minP + (g / 2) * (maxP - minP));
+          const y = yOf(v);
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(w - padR, y);
+          ctx.stroke();
+          ctx.fillText(`${v}¢`, 4, y + 4);
+        }
+
+        ctx.fillStyle = 'rgba(34, 184, 97, 0.16)';
+        for (let i = 0; i < pts.length - 1; i++) {
+          if ((pts[i].best.net > 0 || pts[i + 1].best.net > 0) && market.ruleVerified) {
+            ctx.beginPath();
+            ctx.moveTo(xOf(i), yOf(pts[i].kYes));
+            ctx.lineTo(xOf(i + 1), yOf(pts[i + 1].kYes));
+            ctx.lineTo(xOf(i + 1), yOf(pts[i + 1].pYes));
+            ctx.lineTo(xOf(i), yOf(pts[i].pYes));
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        ctx.strokeStyle = colK;
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        pts.forEach((q, i) => {
+          if (i === 0) ctx.moveTo(xOf(i), yOf(q.kYes));
+          else ctx.lineTo(xOf(i), yOf(q.kYes));
+        });
+        ctx.stroke();
+
+        ctx.strokeStyle = colP;
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        pts.forEach((q, i) => {
+          if (i === 0) ctx.moveTo(xOf(i), yOf(q.pYes));
+          else ctx.lineTo(xOf(i), yOf(q.pYes));
+        });
+        ctx.stroke();
+
+        const activeIdx = state.hoverIndex !== null ? clamp(state.hoverIndex, 0, pts.length - 1) : pts.length - 1;
+        if (state.hoverIndex !== null) {
+          const cx = xOf(activeIdx);
+          ctx.strokeStyle = colBorderStrong;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cx, padT);
+          ctx.lineTo(cx, h - padB);
+          ctx.stroke();
+        }
+        ctx.fillStyle = colK;
+        ctx.beginPath();
+        ctx.arc(xOf(activeIdx), yOf(pts[activeIdx].kYes), 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = colP;
+        ctx.beginPath();
+        ctx.arc(xOf(activeIdx), yOf(pts[activeIdx].pYes), 4.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = colInk3;
+        ctx.fillText('Step 0', padL, h - 4);
+        ctx.fillText(`Step ${state.step}`, Math.max(padL + 54, xOf(state.step) - 24), h - 4);
+      }
+
+      function renderAll() {
+        const pulled = activeMarkets();
+        const quotes = pulled.map(m => quotesAt(m, state.step));
+        if (quotes.length > 0 && !quotes.some(q => q.m.id === state.selectedMarketId)) {
+          state.selectedMarketId = quotes[0].m.id;
+        }
+        const selectedQuote = quotes.find(q => q.m.id === state.selectedMarketId) || quotes[0] || null;
+
+        document.getElementById('step-slider').value = String(state.step);
+        document.getElementById('live-dot').classList.toggle('pulsing', state.sourceMode === 'LIVE' || state.playing);
+
+        if (state.liveBridgeMarkets) {
+          document.getElementById('status-pill-txt').textContent = `Live Python Bus · ${state.liveEventsProcessed} L2 events`;
+        } else {
+          const modeWord = state.sourceMode === 'LIVE' ? 'Live Stream' : 'Replay';
+          document.getElementById('status-pill-txt').textContent = `${modeWord} · ${quotes.length} markets pulled`;
+        }
+        document.getElementById('tick-label').textContent = `Step ${state.step} / ${MAX_STEPS}`;
+
+        const eq = state.equityHistory[state.step] || 10000;
+        const ret = eq - 10000;
+        const retEl = document.getElementById('stat-return');
+        retEl.textContent = `${ret >= 0 ? '+' : '-'}$${Math.abs(ret).toFixed(2)}`;
+        retEl.style.color = ret > 0.005 ? 'var(--gain-deep)' : (ret < -0.005 ? 'var(--loss)' : 'var(--ink-1)');
+        document.getElementById('stat-return-pct').textContent = `${ret >= 0 ? '+' : ''}${((ret / 10000) * 100).toFixed(2)}% on $10,000`;
+
+        const survivingCount = quotes.filter(q => q.best.net > 0 && q.m.ruleVerified).length;
+        document.getElementById('stat-surviving').textContent = `${survivingCount} / ${quotes.length}`;
+        const survPct = quotes.length ? Math.round((survivingCount / quotes.length) * 100) : 0;
+        document.getElementById('surviving-bar').style.width = `${Math.max(10, survPct)}%`;
+
+        const totalFees = state.trades.reduce((acc, t) => acc + t.feeUsd, 0);
+        document.getElementById('stat-trades').textContent = String(state.trades.length);
+        document.getElementById('stat-fees-paid').textContent = `$${totalFees.toFixed(2)} total fees paid`;
+
+        document.getElementById('stat-cash').textContent = `$${state.cash.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        document.getElementById('stat-clip').textContent = `Default clip: ${state.clipSize} contracts (VWAP)`;
+
+        document.getElementById('pulled-count-lbl').textContent = `${quotes.length} active`;
+        const mList = document.getElementById('markets-list');
+        if (quotes.length === 0) {
+          mList.innerHTML = `<div class="empty-state"><p>All categories unchecked in Data Feeds.</p><button type="button" class="btn btn-primary" id="btn-reenable">Enable NCAAB Feeds</button></div>`;
+          document.getElementById('btn-reenable').addEventListener('click', () => {
+            state.pullNCAAB = true;
+            document.getElementById('chk-ncaab').checked = true;
+            renderAll();
+          });
+          document.getElementById('market-action-bar').classList.remove('visible');
+        } else {
+          mList.innerHTML = quotes.map(q => {
+            const isSel = selectedQuote && q.m.id === selectedQuote.m.id;
+            const pos = q.best.net > 0 && q.m.ruleVerified;
+            const pillClass = !q.m.ruleVerified ? 'quarantine' : (pos ? 'positive' : 'neutral');
+            const pillTxt = !q.m.ruleVerified
+              ? 'Basis Guard'
+              : (pos ? `+${q.best.net.toFixed(2)}¢ net` : 'Fee-Blocked');
+            return `
+              <div class="market-item ${isSel ? 'active' : ''}" data-mid="${q.m.id}">
+                <div class="item-left">
+                  <div class="pastel-sq" style="background:${q.m.pastelBg}; color:${q.m.pastelInk};">${q.m.short}</div>
+                  <div class="item-main">
+                    <div class="item-name">${q.m.name}</div>
+                    <div class="item-meta num">
+                      <span style="color: var(--kalshi); font-weight: 600;">Kalshi ${q.kYes}¢</span> ·
+                      <span style="color: var(--poly); font-weight: 600;">Poly ${q.pYes}¢</span> ·
+                      <span>${q.m.date}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="item-right">
+                  <span class="edge-pill ${pillClass}">${pillTxt}</span>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          mList.querySelectorAll('.market-item').forEach(el => {
+            el.addEventListener('click', () => {
+              state.selectedMarketId = el.getAttribute('data-mid');
+              if (state.vizMode === 'PORTFOLIO') state.vizMode = 'PRICES';
+              renderAll();
+            });
+          });
+
+          const actBar = document.getElementById('market-action-bar');
+          actBar.classList.add('visible');
+          document.getElementById('selected-summary').textContent = !selectedQuote.m.ruleVerified
+            ? `${selectedQuote.m.name} · Quarantined (Station Mismatch)`
+            : `${selectedQuote.m.name} · ${selectedQuote.best.net >= 0 ? '+' : ''}${selectedQuote.best.net.toFixed(2)}¢ VWAP net`;
+          document.getElementById('btn-trade-selected').textContent = `Paper Trade (${state.clipSize}c)`;
+        }
+
+        const tList = document.getElementById('trades-list');
+        if (state.trades.length === 0) {
+          tList.innerHTML = `
+            <div class="empty-state">
+              <p>No paper trades recorded yet. Click <strong>Run Backtest Pass</strong> to scan steps 1–65 for fee-surviving lead-lag impulses, or trade any market on the left.</p>
+              <button type="button" class="btn btn-primary" id="btn-empty-run">Run Backtest Pass</button>
+            </div>
+          `;
+          document.getElementById('btn-empty-run').addEventListener('click', runBacktestPass);
+        } else {
+          tList.innerHTML = state.trades.map(tr => {
+            const pos = tr.lockedProfitUsd >= 0;
+            const sign = pos ? '+' : '-';
+            const isPopped = tr.id === state.selectedTradeId;
+            return `
+              <div class="trade-item ${isPopped ? 'popped' : ''}" data-tid="${tr.id}">
+                <div class="item-left">
+                  <div class="pastel-sq" style="background:${tr.pastelBg}; color:${tr.pastelInk}; border-radius: 50%;">${tr.short}</div>
+                  <div class="item-main">
+                    <div class="item-name">${tr.marketName} <span style="color: var(--ink-3); font-weight: 500;">· ${tr.id}</span></div>
+                    <div class="item-meta num">${tr.contracts}c · ${tr.leg1} (${Number(tr.p1).toFixed(1)}¢) + ${tr.leg2} (${Number(tr.p2).toFixed(1)}¢) · Step ${tr.step}</div>
+                  </div>
+                </div>
+                <div class="item-right">
+                  <span class="edge-pill ${pos ? 'positive' : 'neutral'}" style="color: ${pos ? 'var(--gain-deep)' : 'var(--loss)'};">
+                    ${sign}$${Math.abs(tr.lockedProfitUsd).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          tList.querySelectorAll('.trade-item').forEach(el => {
+            el.addEventListener('click', () => openTradeDrawer(el.getAttribute('data-tid')));
+          });
+        }
+
+        renderFocalStage(quotes, selectedQuote);
+      }
+
+      function runBacktestPass() {
+        stopPlay();
+        let added = 0;
+        const pulled = activeMarkets();
+        for (let s = 1; s <= 65; s++) {
+          state.step = s;
+          pulled.forEach(m => {
+            if (!m.ruleVerified) return;
+            const q = quotesAt(m, s);
+            if (q.best.net >= 1.5 && !state.seenKeys[`${m.id}:PASS`]) {
+              const tr = recordPaperTrade(q, 'Backtest');
+              if (tr) {
+                state.seenKeys[`${m.id}:PASS`] = true;
+                added += 1;
+              }
+            }
+          });
+        }
+        state.step = 65;
+        state.vizMode = 'PORTFOLIO';
+        showToast(added > 0 ? `Backtest logged ${added} VWAP-verified trades — click any fill for receipt` : 'Backtest pass already completed');
+        renderAll();
+      }
+
+      function stopPlay() {
+        if (state.timer) {
+          clearInterval(state.timer);
+          state.timer = null;
+        }
+        if (state.liveSimTimer) {
+          clearInterval(state.liveSimTimer);
+          state.liveSimTimer = null;
+        }
+        state.playing = false;
+        document.getElementById('btn-play').textContent = 'Play Replay';
+      }
+
+      document.getElementById('btn-open-feeds').addEventListener('click', () => {
+        document.getElementById('backdrop').classList.add('open');
+        document.getElementById('drawer-feeds').classList.add('open');
+      });
+      document.getElementById('btn-status-pill').addEventListener('click', () => {
+        document.getElementById('backdrop').classList.add('open');
+        document.getElementById('drawer-feeds').classList.add('open');
+      });
+      document.getElementById('close-feeds').addEventListener('click', closeDrawers);
+      document.getElementById('close-trade').addEventListener('click', closeDrawers);
+      document.getElementById('backdrop').addEventListener('click', closeDrawers);
+
+      document.getElementById('btn-theme').addEventListener('click', e => {
+        const html = document.documentElement;
+        const next = html.getAttribute('data-theme') === 'cloud' ? 'slate' : 'cloud';
+        html.setAttribute('data-theme', next);
+        e.currentTarget.textContent = next === 'cloud' ? 'Slate Mode' : 'Cloud Light';
+        renderAll();
+      });
+
+      document.getElementById('viz-portfolio').addEventListener('click', () => {
+        state.vizMode = 'PORTFOLIO';
+        renderAll();
+      });
+      document.getElementById('viz-prices').addEventListener('click', () => {
+        state.vizMode = 'PRICES';
+        renderAll();
+      });
+      document.getElementById('viz-l2').addEventListener('click', () => {
+        state.vizMode = 'L2';
+        renderAll();
+      });
+
+      document.getElementById('btn-inspect-market').addEventListener('click', () => {
+        state.vizMode = state.vizMode === 'L2' ? 'PRICES' : 'L2';
+        renderAll();
+      });
+
+      document.getElementById('btn-trade-selected').addEventListener('click', () => {
+        const pulled = activeMarkets();
+        const m = pulled.find(x => x.id === state.selectedMarketId) || pulled[0];
+        if (!m) return;
+        const tr = recordPaperTrade(quotesAt(m, state.step), 'Manual');
+        if (tr) {
+          showToast(`Recorded ${tr.id} (${tr.netCents >= 0 ? '+' : ''}${tr.netCents.toFixed(2)}¢/c) — click trade for receipt`);
+          renderAll();
+        }
+      });
+
+      document.getElementById('btn-run-pass').addEventListener('click', runBacktestPass);
+
+      document.getElementById('step-slider').addEventListener('input', e => {
+        stopPlay();
+        state.step = clamp(parseInt(e.target.value, 10) || 0, 0, MAX_STEPS);
+        renderAll();
+      });
+
+      document.getElementById('btn-step').addEventListener('click', () => {
+        stopPlay();
+        state.step = state.step >= MAX_STEPS ? 0 : state.step + 1;
+        renderAll();
+      });
+
+      document.getElementById('btn-play').addEventListener('click', () => {
+        if (state.playing) {
+          stopPlay();
+          renderAll();
+          return;
+        }
+        stopPlay();
+        if (state.step >= MAX_STEPS) state.step = 0;
+        state.playing = true;
+        document.getElementById('btn-play').textContent = 'Pause';
+        state.timer = setInterval(() => {
+          if (state.step >= MAX_STEPS) {
+            stopPlay();
+            renderAll();
+            return;
+          }
+          state.step += 1;
+          renderAll();
+        }, 280);
+      });
+
+      document.getElementById('src-hist').addEventListener('click', () => {
+        stopPlay();
+        state.sourceMode = 'HIST';
+        document.getElementById('src-hist').classList.add('active');
+        document.getElementById('src-live').classList.remove('active');
+        renderAll();
+      });
+      document.getElementById('src-live').addEventListener('click', () => {
+        stopPlay();
+        state.sourceMode = 'LIVE';
+        document.getElementById('src-live').classList.add('active');
+        document.getElementById('src-hist').classList.remove('active');
+        if (!state.liveBridgeMarkets) {
+          state.liveSimTimer = setInterval(() => {
+            state.step = state.step >= MAX_STEPS ? 28 : state.step + 1;
+            renderAll();
+          }, 850);
+          showToast('Streaming simulated live L2 updates every 850ms');
+        }
+        renderAll();
+      });
+
+      document.getElementById('chk-ncaab').addEventListener('change', e => {
+        state.pullNCAAB = e.target.checked;
+        renderAll();
+      });
+      document.getElementById('chk-wx').addEventListener('change', e => {
+        state.pullWX = e.target.checked;
+        renderAll();
+      });
+
+      document.getElementById('fee-global').addEventListener('click', () => {
+        state.polyVenue = 'GLOBAL';
+        document.getElementById('fee-global').classList.add('active');
+        document.getElementById('fee-us').classList.remove('active');
+        renderAll();
+      });
+      document.getElementById('fee-us').addEventListener('click', () => {
+        state.polyVenue = 'US';
+        document.getElementById('fee-us').classList.add('active');
+        document.getElementById('fee-global').classList.remove('active');
+        renderAll();
+      });
+
+      document.querySelectorAll('[data-clip]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-clip]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.clipSize = parseInt(btn.getAttribute('data-clip'), 10);
+          renderAll();
+        });
+      });
+
+      document.getElementById('file-import').addEventListener('change', e => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const lines = String(ev.target.result || '').trim().split(/\r?\n/);
+          state.importedFile = `${f.name} (${lines.length} rows)`;
+          showToast(`Imported ${lines.length} rows from ${f.name}`);
+          closeDrawers();
+          renderAll();
+        };
+        reader.readAsText(f);
+      });
+
+      document.getElementById('btn-export').addEventListener('click', () => {
+        if (state.trades.length === 0) {
+          showToast('No trades recorded yet to export');
+          return;
+        }
+        const hdr = 'trade_id,step,market,contracts,leg1,leg1_cents,leg2,leg2_cents,fees_usd,net_profit_usd,idempotency_key\n';
+        const rows = state.trades.map(t =>
+          `${t.id},${t.step},"${t.marketName}",${t.contracts},${t.leg1},${t.p1},${t.leg2},${t.p2},${t.feeUsd.toFixed(2)},${t.lockedProfitUsd.toFixed(2)},${t.hash}`
+        ).join('\n');
+        const blob = new Blob([hdr + rows], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'edge_finder_trades.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`Exported ${state.trades.length} trades to CSV`);
+      });
+
+      document.getElementById('btn-reset-all').addEventListener('click', () => {
+        stopPlay();
+        state.step = 38;
+        state.cash = 10000.00;
+        state.trades = [];
+        state.seenKeys = {};
+        state.selectedTradeId = null;
+        state.importedFile = null;
+        state.sourceMode = 'HIST';
+        document.getElementById('src-hist').classList.add('active');
+        document.getElementById('src-live').classList.remove('active');
+        state.vizMode = 'PORTFOLIO';
+        recomputeEquityCurve();
+        closeDrawers();
+        showToast('Session reset to $10,000.00');
+        renderAll();
+      });
+
+      const mainCanvas = document.getElementById('main-canvas');
+      mainCanvas.addEventListener('mousemove', e => {
+        if (state.vizMode === 'L2') return;
+        const r = mainCanvas.getBoundingClientRect();
+        const padL = state.vizMode === 'PRICES' ? 36 : 8;
+        const padR = state.vizMode === 'PRICES' ? 10 : 8;
+        const frac = clamp((e.clientX - r.left - padL) / Math.max(1, r.width - padL - padR), 0, 1);
+        state.hoverIndex = Math.min(state.step, Math.round(frac * MAX_STEPS));
+        renderAll();
+      });
+      mainCanvas.addEventListener('mouseleave', () => {
+        if (state.hoverIndex !== null) {
+          state.hoverIndex = null;
+          renderAll();
+        }
+      });
+
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape') closeDrawers();
+      });
+      window.addEventListener('resize', () => renderAll());
+
+      
+      /* ── LIVE FASTAPI WEBSOCKET BRIDGE (`edge_finder/server.py`) ──
+         Hydrates BOTH live L2 order-book ladders (`snap.markets`) AND SQLite WAL
+         paper trades (`snap.trades`) when hosted on localhost via `run_cockpit.py`. */
+      if ((location.protocol === 'http:' || location.protocol === 'https:') &&
+          (location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+        try {
+          const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const sock = new WebSocket(`${wsProto}//${location.host}/ws`);
+          sock.addEventListener('open', () => {
+            state.sourceMode = 'LIVE';
+            document.getElementById('src-live').classList.add('active');
+            document.getElementById('src-hist').classList.remove('active');
+            renderAll();
+          });
+          sock.addEventListener('message', ev => {
+            const snap = JSON.parse(ev.data);
+            if (!snap || snap.type !== 'STATE_SNAPSHOT') return;
+            state.liveEventsProcessed = Number(snap.events_processed || 0);
+            if (Array.isArray(snap.markets) && snap.markets.length > 0) {
+              const palette = [
+                ['#ede9fe', '#6d28d9'], ['#e0f2fe', '#0284c7'],
+                ['#dcfce7', '#15803d'], ['#ffedd5', '#c2410c']
+              ];
+              state.liveBridgeMarkets = snap.markets.map((m, idx) => {
+                const pal = palette[idx % palette.length];
+                const kMid = Math.round(Number(m.kalshi_mid || 50));
+                const pMid = Math.round(Number(m.poly_mid || 50));
+                const kAsks = (m.kalshi_asks || []).map(x => ({ price: Number(x[0]), size: Number(x[1]) }));
+                const pNoAsks = (m.poly_no_asks || []).map(x => ({ price: Number(x[0]), size: Number(x[1]) }));
+                return {
+                  id: m.pair_id,
+                  isLiveBridge: true,
+                  short: String(m.pair_id || 'MK').slice(0, 2).toUpperCase(),
+                  pastelBg: pal[0],
+                  pastelInk: pal[1],
+                  name: m.title || m.pair_id,
+                  date: `Live · ${m.category || 'L2'}`,
+                  cat: m.category || 'NCAAB',
+                  polyRate: 0.03,
+                  ruleVerified: Boolean(m.rule_verified),
+                  ruleNote: m.rule_verified ? 'Verified live L2 pair' : 'Quarantined settlement basis',
+                  kMid,
+                  pMid,
+                  kYesAsks: kAsks.length ? kAsks : [{ price: kMid + 1, size: 100 }],
+                  kNoAsks: [{ price: 100 - Math.max(1, kMid - 1), size: 100 }],
+                  pYesAsks: [{ price: pMid + 1, size: 100 }],
+                  pNoAsks: pNoAsks.length ? pNoAsks : [{ price: 100 - Math.max(1, pMid - 1), size: 100 }]
+                };
+              });
+            }
+            if (Array.isArray(snap.trades) && snap.trades.length > 0) {
+              let outlaySum = 0;
+              state.trades = snap.trades.map(t => {
+                const outlay = Number(t.total_outlay_usd || 0);
+                outlaySum += outlay;
+                return {
+                  id: t.trade_id,
+                  step: state.step,
+                  marketId: t.pair_id,
+                  short: String(t.pair_id || 'TR').slice(0, 2).toUpperCase(),
+                  pastelBg: '#ede9fe',
+                  pastelInk: '#6d28d9',
+                  marketName: t.pair_id,
+                  ruleNote: t.rationale || 'Verified by Python UnifiedEventBus',
+                  origin: t.strategy_id,
+                  contracts: Number(t.contracts),
+                  leg1: `${t.leg1_venue} ${t.leg1_side}`,
+                  p1: Number(t.leg1_vwap_cents),
+                  f1Usd: Number(t.leg1_fee_usd),
+                  leg2: t.leg2_venue ? `${t.leg2_venue} ${t.leg2_side}` : 'Single-Leg',
+                  p2: Number(t.leg2_vwap_cents || 0),
+                  f2Usd: Number(t.leg2_fee_usd || 0),
+                  grossCents: Number(t.gross_gap_cents),
+                  netCents: Number(t.net_edge_cents),
+                  feeUsd: Number(t.leg1_fee_usd) + Number(t.leg2_fee_usd || 0),
+                  totalOutlay: outlay,
+                  lockedProfitUsd: Number(t.locked_profit_usd || 0),
+                  hash: t.idempotency_key
+                };
+              });
+              state.cash = Math.max(0, 10000 - outlaySum);
+              recomputeEquityCurve();
+            }
+            renderAll();
+          });
+        } catch (_err) {}
+      }
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
