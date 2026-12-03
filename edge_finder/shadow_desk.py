@@ -2128,6 +2128,9 @@ async def _execute_default_shadow_session(safe_bankroll: float) -> Dict[str, Any
     )
 
     with AutonomousShadowDesk(config=cfg) as desk:
+        if desk.sim_broker is not None:
+            desk.sim_broker.submit_latency_ns = 50_000_000
+            desk.sim_broker.cancel_latency_ns = 50_000_000
         # Scale clip contracts safely so even the $100 floor bankroll clears RiskLimits concentration caps
         scaled_clip = max(1, min(20, int((safe_bankroll * 0.006) / 0.55)))
         desk.pod1.base_clip_contracts = scaled_clip

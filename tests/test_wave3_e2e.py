@@ -2557,8 +2557,8 @@ class TestTier4RealWorldScenarios(unittest.TestCase):
                 venue=Venue.KALSHI,
                 yes_bids=((32.0, 100.0),),
                 yes_asks=((36.0, 100.0),),
-                exchange_ts_ms=t0_ms + 15_500,
-                recv_ns=t0_ns + 15_500_000_000,
+                exchange_ts_ms=t0_ms + 9_500,
+                recv_ns=t0_ns + 9_500_000_000,
                 seq=2,
             ),
             L2SnapshotEvent(

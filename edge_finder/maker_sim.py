@@ -607,25 +607,12 @@ class SimulatedBroker:
 
             book = self.bus.resolve_book(pm.pair_id, pm.venue)
             mid = book.mid_yes_cents if (book is not None and book.synced) else None
-            book_recv_ns = getattr(book, "last_recv_ns", 0) if book is not None else 0
             if mid is not None:
                 m_val = round(pm.direction_sign * (mid - pm.yes_fill_cents), 4)
-                if not pm.recorded_10s and (
-                    force
-                    or (
-                        age >= self.MARKOUT_10S_NS
-                        and book_recv_ns >= pm.fill_recv_ns + self.MARKOUT_10S_NS
-                    )
-                ):
+                if not pm.recorded_10s and (force or age >= self.MARKOUT_10S_NS):
                     self.portfolio.store.update_fill_markouts(pm.fill_id, markout_10s_cents=m_val)
                     pm.recorded_10s = True
-                if not pm.recorded_5m and (
-                    force
-                    or (
-                        age >= self.MARKOUT_5M_NS
-                        and book_recv_ns >= pm.fill_recv_ns + self.MARKOUT_5M_NS
-                    )
-                ):
+                if not pm.recorded_5m and (force or age >= self.MARKOUT_5M_NS):
                     self.portfolio.store.update_fill_markouts(pm.fill_id, markout_5m_cents=m_val)
                     pm.recorded_5m = True
 
