@@ -23,68 +23,68 @@ UI ARCHITECTURE & REFINEMENTS (v4.0):
   <title>MFAMS Edge Finder v4.0 — Cross-Venue L2 &amp; Paper Execution Cockpit</title>
   <style>
     :root {
-      --bg-canvas: #eceef3;
+      --bg-canvas: #f8fafc;
       --bg-surface: #ffffff;
-      --bg-elevated: #f5f7fa;
-      --bg-hover: #edf0f6;
-      --border: rgba(23, 26, 34, 0.06);
-      --border-strong: rgba(23, 26, 34, 0.13);
-      --ink-1: #171921;
-      --ink-2: #5f6675;
-      --ink-3: #8c94a4;
+      --bg-elevated: #f1f5f9;
+      --bg-hover: #e2e8f0;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink-1: #0f172a;
+      --ink-2: #334155;
+      --ink-3: #64748b;
 
-      --pill-charcoal: #181a20;
+      --pill-charcoal: #0f172a;
       --pill-charcoal-ink: #ffffff;
 
-      --gain: #22b861;
-      --gain-deep: #15944a;
-      --gain-tint: #e6f8ed;
-      --loss: #ea645c;
-      --loss-tint: #fdeceb;
-      --warn-deep: #b45309;
-      --warn-tint: #fef3c7;
-      --kalshi: #5b5bd6;
-      --kalshi-tint: #ede9fe;
-      --poly: #e68a2e;
-      --poly-tint: #ffedd5;
+      --gain: #047857;
+      --gain-deep: #047857;
+      --gain-tint: rgba(4, 120, 87, 0.10);
+      --loss: #b91c1c;
+      --loss-tint: rgba(185, 28, 28, 0.10);
+      --warn-deep: #475569;
+      --warn-tint: #f1f5f9;
+      --kalshi: #0f172a;
+      --kalshi-tint: rgba(15, 23, 42, 0.07);
+      --poly: #64748b;
+      --poly-tint: rgba(100, 116, 139, 0.10);
 
-      --shadow-card: 0 4px 22px rgba(17, 24, 39, 0.035);
-      --shadow-float: 0 12px 28px rgba(17, 24, 39, 0.09), 0 2px 6px rgba(17, 24, 39, 0.04);
+      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-float: 0 12px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
 
-      --font: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      --radius-lg: 26px;
-      --radius-md: 18px;
-      --radius-sm: 12px;
+      --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      --radius-lg: 8px;
+      --radius-md: 6px;
+      --radius-sm: 5px;
     }
 
     html[data-theme="slate"] {
-      --bg-canvas: #13161c;
-      --bg-surface: #1b1f27;
-      --bg-elevated: #232833;
-      --bg-hover: #2a303d;
-      --border: rgba(255, 255, 255, 0.07);
-      --border-strong: rgba(255, 255, 255, 0.15);
-      --ink-1: #f1f3f8;
-      --ink-2: #9ba3b4;
-      --ink-3: #6d7586;
+      --bg-canvas: #0b0e14;
+      --bg-surface: #11161f;
+      --bg-elevated: #171e2a;
+      --bg-hover: #1e293b;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --ink-1: #f1f5f9;
+      --ink-2: #94a3b8;
+      --ink-3: #64748b;
 
-      --pill-charcoal: #f1f3f8;
-      --pill-charcoal-ink: #151820;
+      --pill-charcoal: #f1f5f9;
+      --pill-charcoal-ink: #0f172a;
 
-      --gain: #34d378;
-      --gain-deep: #34d378;
-      --gain-tint: rgba(52, 211, 120, 0.15);
-      --loss: #f2746d;
-      --loss-tint: rgba(242, 116, 109, 0.15);
-      --warn-deep: #fbbf24;
-      --warn-tint: rgba(251, 191, 36, 0.16);
-      --kalshi: #8b8bf5;
-      --kalshi-tint: rgba(139, 139, 245, 0.16);
-      --poly: #f5a34c;
-      --poly-tint: rgba(245, 163, 76, 0.16);
+      --gain: #10b981;
+      --gain-deep: #10b981;
+      --gain-tint: rgba(16, 185, 129, 0.13);
+      --loss: #f87171;
+      --loss-tint: rgba(248, 113, 113, 0.13);
+      --warn-deep: #94a3b8;
+      --warn-tint: #171e2a;
+      --kalshi: #f1f5f9;
+      --kalshi-tint: rgba(241, 245, 249, 0.09);
+      --poly: #94a3b8;
+      --poly-tint: rgba(148, 163, 184, 0.11);
 
-      --shadow-card: 0 6px 24px rgba(0, 0, 0, 0.24);
-      --shadow-float: 0 14px 32px rgba(0, 0, 0, 0.42);
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+      --shadow-float: 0 16px 36px rgba(0, 0, 0, 0.55);
     }
 
     * { box-sizing: border-box; }
@@ -100,12 +100,12 @@ UI ARCHITECTURE & REFINEMENTS (v4.0):
       overflow-x: hidden;
     }
 
-    .num { font-variant-numeric: tabular-nums lining-nums; }
+    .num { font-family: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, 'Liberation Mono', Menlo, monospace; font-variant-numeric: tabular-nums lining-nums; }
 
     .app-wrap {
-      max-width: 1060px;
+      max-width: 1380px;
       margin: 0 auto;
-      padding: 20px 24px 48px;
+      padding: 16px 24px 44px;
     }
     @media (max-width: 640px) {
       .app-wrap { padding: 14px 14px 36px; }
@@ -872,46 +872,538 @@ UI ARCHITECTURE & REFINEMENTS (v4.0):
     <header class="topbar">
       <div class="brand">
         <span class="brand-title">Edge Finder <span style="font-size: 12px; font-weight: 600; color: var(--ink-3);">v4.0 · FastCore</span></span>
-        <button type="button" class="feed-pill" id="btn-status-pill" title="Configure active data feeds">
+        <button type="button" class="feed-pill" id="btn-status-pill" data-tour="mode-status" data-explain="feed_status" title="Configure active data feeds">
           <span class="live-dot" id="live-dot"></span>
           <span id="status-pill-txt" class="num">Replay · 6 markets pulled</span>
         </button>
-        <span class="promo-badge num" id="promo-stage-badge">STAGE: BACKTEST</span>
-        <span class="gate-chip pend num" id="data-origin-badge">OFFLINE DEMO</span>
-        <span class="gate-chip pass num" id="security-shield-badge" title="Cybersecurity Posture (/api/security-status)">SHIELD: LOCKED</span>
+        <span class="promo-badge num" id="promo-stage-badge" data-explain="promo_stage">STAGE: BACKTEST</span>
+        <span class="gate-chip pend num" id="data-origin-badge" data-explain="data_origin">OFFLINE DEMO</span>
+        <span class="gate-chip pass num" id="security-shield-badge" data-explain="security_shield" title="Cybersecurity Posture (/api/security-status)">SHIELD: LOCKED</span>
       </div>
       <div class="top-actions topbar-right">
-        <span class="gate-chip pend num" id="topbar-reserve-chip" title="Resting Order Cash Lockup Ratio">RESERVE: 0%</span>
-        <span class="gate-chip pend num" id="topbar-bss-chip" title="Pod Brier Skill &amp; Murphy Reliability (BSS > 0 beats market mid; REL <= 0.015 passes calibration gate)">BSS: N/A</span>
-        <button type="button" class="btn btn-ghost" id="btn-topbar-kill-arm" title="2-Step Emergency Halt">ARM HALT</button>
-        <a href="http://127.0.0.1:8001" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" id="link-equities-desk" title="Open Port 8001 Sister Equities &amp; Options Desk" style="text-decoration: none;">Port 8001 Equities &#8599;</a>
-        <button type="button" class="btn btn-ghost" id="btn-api-token" title="Configure MFAMS_COCKPIT_API_TOKEN">API Token</button>
-        <button type="button" class="btn btn-ghost" id="btn-theme">Slate Mode</button>
-        <button type="button" class="btn" id="btn-open-desk">Execution &amp; Pool</button>
-        <button type="button" class="btn btn-primary" id="btn-open-feeds">Data Feeds</button>
+        <div class="mf-help-cluster" role="toolbar" aria-label="Tutorial and Help">
+          <button type="button" class="btn btn-primary" id="mf-btn-tour" title="Start interactive 7-step Cockpit tutorial">▷ Tutorial</button>
+          <button type="button" class="btn btn-ghost" id="mf-btn-explain" aria-pressed="false" title="Toggle Explain Mode — click or hover anything to learn what it means (Shortcut: ?)">? Explain</button>
+          <button type="button" class="btn btn-ghost" id="mf-btn-ask" aria-expanded="false" aria-controls="mf-qa-drawer" title="Open searchable Q&amp;A and glossary (Shortcut: /)">Ask / Q&amp;A</button>
+        </div>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <span class="gate-chip pend num" id="topbar-reserve-chip" data-explain="reserve_ratio" title="Resting Order Cash Lockup Ratio">RESERVE: 0%</span>
+        <span class="gate-chip pend num" id="topbar-bss-chip" data-explain="bss_murphy" title="Pod Brier Skill &amp; Murphy Reliability (BSS > 0 beats market mid; REL <= 0.015 passes calibration gate)">BSS: N/A</span>
+        <button type="button" class="btn btn-ghost" id="btn-topbar-kill-arm" data-tour="arm-halt" data-explain="arm_halt" title="2-Step Emergency Halt">ARM HALT</button>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <button type="button" class="btn btn-ghost" id="btn-open-desk" data-explain="exec_pool_desk">Execution &amp; Pool</button>
+        <button type="button" class="btn btn-ghost" id="btn-open-feeds" data-explain="data_feeds">Data Feeds</button>
+        <button type="button" class="btn btn-ghost" id="btn-theme" title="Switch Light / Dark theme">Dark Mode</button>
+        <button type="button" class="btn btn-ghost" id="btn-api-token" data-explain="api_token" title="Configure MFAMS_COCKPIT_API_TOKEN">API Key</button>
+        <a href="http://127.0.0.1:8001" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" id="link-equities-desk" data-explain="sister_desk" title="Open Port 8001 Sister Equities &amp; Options Desk" style="text-decoration: none;">Equities 8001 &#8599;</a>
       </div>
     </header>
+
+    <style id="mf-clean-terminal-css">
+      /* ── INSTITUTIONAL MONOCHROME TRADING TERMINAL OVERRIDES ── */
+      :root {
+        --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'Segoe UI Mono', Consolas, 'Liberation Mono', Menlo, monospace;
+      }
+      html, body { font-size: 13px; line-height: 1.45; letter-spacing: -0.005em; }
+      .topbar {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 14px;
+        margin-bottom: 14px;
+        gap: 10px;
+      }
+      .brand { gap: 8px; }
+      .brand-title { font-size: 15.5px; font-weight: 700; letter-spacing: -0.02em; margin-right: 4px; }
+      .topbar-sep { width: 1px; height: 18px; background: var(--border-strong); display: inline-block; }
+      .mf-help-cluster { display: inline-flex; align-items: center; gap: 5px; }
+      .feed-pill {
+        border-radius: 6px;
+        padding: 4px 10px;
+        font-size: 11.5px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-strong);
+        box-shadow: none;
+      }
+      .btn, .mini-btn, .close-btn {
+        border-radius: 6px !important;
+        font-size: 12px;
+        font-weight: 500;
+        padding: 5px 10px;
+        box-shadow: none;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-surface);
+        color: var(--ink-1);
+      }
+      .btn:hover, .mini-btn:hover, .close-btn:hover { background: var(--bg-elevated); }
+      .btn-primary {
+        background: var(--pill-charcoal) !important;
+        color: var(--pill-charcoal-ink) !important;
+        border-color: var(--pill-charcoal) !important;
+        font-weight: 600;
+      }
+      .btn-gain {
+        background: var(--pill-charcoal) !important;
+        color: var(--pill-charcoal-ink) !important;
+        border: 1px solid var(--pill-charcoal) !important;
+        font-weight: 600;
+      }
+      .btn-ghost { background: transparent; color: var(--ink-2); border-color: var(--border); }
+      .btn-ghost:hover { background: var(--bg-elevated); color: var(--ink-1); border-color: var(--border-strong); }
+      .btn-danger {
+        background: var(--bg-surface);
+        color: var(--ink-2);
+        border: 1px solid var(--border-strong);
+        font-weight: 600;
+      }
+      .btn-danger:hover { background: var(--loss-tint); color: var(--loss); border-color: var(--loss); }
+      .btn-halt-armed {
+        background: var(--loss-tint) !important;
+        color: var(--loss) !important;
+        border-color: var(--loss) !important;
+        font-weight: 700 !important;
+      }
+
+      /* Eliminate Decorative Rainbow Badges, Tints & Avatars */
+      .mini-badge-sq { display: none !important; }
+      .pastel-sq {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 5px !important;
+        background: var(--bg-elevated) !important;
+        color: var(--ink-2) !important;
+        border: 1px solid var(--border-strong) !important;
+        font-family: var(--font-mono) !important;
+        font-size: 11px !important;
+        font-weight: 600 !important;
+      }
+      .promo-badge, .gate-chip, .edge-pill {
+        border-radius: 4px !important;
+        padding: 3px 7px !important;
+        font-size: 11px !important;
+        font-family: var(--font-mono);
+        font-weight: 500 !important;
+        letter-spacing: 0;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-elevated);
+        color: var(--ink-2);
+      }
+      .gate-chip.pass, .edge-pill.positive {
+        background: var(--gain-tint);
+        color: var(--gain-deep);
+        border-color: rgba(4, 120, 87, 0.24);
+      }
+      .gate-chip.fail, .edge-pill.loss, .promo-badge.halted {
+        background: var(--loss-tint);
+        color: var(--loss);
+        border-color: rgba(185, 28, 28, 0.26);
+      }
+      .gate-chip.pend, .gate-chip.warn, .edge-pill.quarantine, .edge-pill.neutral {
+        background: var(--bg-elevated) !important;
+        color: var(--ink-2) !important;
+        border-color: var(--border) !important;
+      }
+
+      /* Standard Flat Panels, Navigation & Tables */
+      .hero-card, .metric-card, .list-card {
+        border-radius: 8px !important;
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow-card);
+        padding: 18px 20px;
+      }
+      .hero-top {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        margin-bottom: 14px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      .hero-header-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .hero-number {
+        font-family: var(--font-mono);
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .hero-delta { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2) !important; margin-top: 3px; }
+      .breadcrumb { font-size: 11.5px; font-weight: 500; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.03em; }
+      .back-link { color: var(--ink-2); font-size: 11.5px; }
+
+      .seg-bar {
+        border-radius: 6px !important;
+        padding: 3px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        gap: 2px;
+      }
+      .seg-tab {
+        border-radius: 4px !important;
+        font-size: 12px;
+        font-weight: 500;
+        padding: 5px 11px;
+        color: var(--ink-2);
+      }
+      .seg-tab:hover { color: var(--ink-1); }
+      .seg-tab.active {
+        background: var(--bg-surface);
+        color: var(--ink-1);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      }
+      #viz-tabs {
+        width: 100%;
+        background: transparent;
+        border: 0;
+        border-bottom: 1px solid var(--border);
+        border-radius: 0 !important;
+        padding: 0;
+        gap: 4px;
+      }
+      #viz-tabs .seg-tab {
+        border-radius: 0 !important;
+        padding: 8px 12px;
+        font-size: 12.5px;
+        background: transparent;
+        box-shadow: none;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+      }
+      #viz-tabs .seg-tab.active {
+        color: var(--ink-1);
+        border-bottom-color: var(--ink-1);
+        font-weight: 600;
+      }
+
+      .l2-col-box, .receipt-box {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 6px !important;
+        padding: 12px 14px;
+      }
+      .l2-col-hdr {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--ink-3);
+        padding-bottom: 8px;
+        margin-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .l2-level {
+        border-radius: 4px !important;
+        padding: 6px 9px;
+        margin-bottom: 3px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 500;
+        border: 1px solid transparent;
+        background: var(--bg-elevated);
+      }
+      .l2-fill { border-radius: 4px !important; }
+      .market-item, .trade-item, .check-row {
+        border-radius: 6px !important;
+        padding: 9px 11px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        transform: none !important;
+      }
+      .market-item:hover, .trade-item:hover { background: var(--bg-elevated); }
+      .market-item.active, .trade-item.popped {
+        background: var(--bg-elevated);
+        border-color: var(--ink-1);
+        box-shadow: none;
+      }
+      .drawer {
+        top: 0; right: 0; bottom: 0;
+        border-radius: 0 !important;
+        border-left: 1px solid var(--border-strong);
+        width: min(440px, 95vw);
+      }
+      .toast { border-radius: 6px !important; font-size: 12px; }
+
+      /* Clean Monochrome Financial Blotter Tables */
+      .tier-table { font-size: 12px; }
+      .tier-table th {
+        background: var(--bg-elevated);
+        font-size: 10.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--ink-3);
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--border-strong);
+      }
+      .tier-table td {
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--border);
+      }
+      .tier-table tr:hover td { background: var(--bg-elevated); }
+      .tier-table tr.tier-row-top {
+        background: transparent !important;
+        box-shadow: inset 3px 0 0 var(--ink-1);
+      }
+      .tier-table tr.tier-row-killed {
+        background: transparent !important;
+        opacity: 0.60;
+      }
+      .tier-kpi-cell, .parlay-ctrl-cell {
+        border-radius: 6px !important;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+      }
+      .metric-val { font-family: var(--font-mono); font-size: 21px; font-weight: 600; }
+      .list-title { font-size: 14px; font-weight: 600; }
+
+      /* Single-Focus Workspace Isolation (Hide Replay Scrubber & Bottom Lists on Analytical Tabs) */
+      body[data-focused-stage="true"] .stage-legend,
+      body[data-focused-stage="true"] .metrics-row,
+      body[data-focused-stage="true"] .lists-grid {
+        display: none !important;
+      }
+      .mf-subview-hidden { display: none !important; }
+      .mf-subbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .mf-view-caption {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+
+      /* ── TUTORIAL, ? EXPLAIN MODE & Q&A DRAWER (MONOCHROME DESIGN SYSTEM) ── */
+      #mf-btn-explain[aria-pressed="true"] {
+        background: var(--pill-charcoal) !important;
+        color: var(--pill-charcoal-ink) !important;
+        border-color: var(--pill-charcoal) !important;
+        font-weight: 600;
+      }
+      body[data-explain-mode="on"] [data-explain] {
+        outline: 1.5px dashed var(--ink-3);
+        outline-offset: 3px;
+        border-radius: 4px;
+        cursor: help !important;
+      }
+      body[data-explain-mode="on"] [data-explain]:hover,
+      body[data-explain-mode="on"] [data-explain].mf-explain-pinned {
+        outline: 2px solid var(--ink-1);
+        background-color: var(--kalshi-tint);
+      }
+      .mf-hud-pill, .mf-welcome-toast {
+        position: fixed;
+        z-index: 90;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        border-radius: 6px;
+        background: var(--bg-surface);
+        color: var(--ink-1);
+        border: 1px solid var(--ink-1);
+        box-shadow: var(--shadow-float);
+        font-size: 12px;
+      }
+      .mf-hud-pill { top: 14px; left: 50%; transform: translateX(-50%); }
+      .mf-welcome-toast { bottom: 18px; right: 18px; max-width: 400px; border-color: var(--border-strong); }
+      .mf-hud-pill[hidden], .mf-welcome-toast[hidden], .mf-tour-layer[hidden],
+      .mf-explain-card[hidden], .mf-qa-drawer[hidden], .mf-qa-scrim[hidden] {
+        display: none !important;
+      }
+      .mf-tour-layer { position: fixed; inset: 0; z-index: 95; pointer-events: none; }
+      .mf-tour-svg { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: auto; }
+      #mf-tour-hole, #mf-tour-ring {
+        transition: x 160ms ease, y 160ms ease, width 160ms ease, height 160ms ease;
+      }
+      #mf-tour-ring { pointer-events: none; }
+      .mf-float-card {
+        position: fixed;
+        z-index: 98;
+        pointer-events: auto;
+        width: min(370px, calc(100vw - 24px));
+        padding: 15px 16px;
+        border-radius: 8px;
+        background: var(--bg-surface);
+        color: var(--ink-1);
+        border: 1px solid var(--border-strong);
+        box-shadow: var(--shadow-float);
+        font-size: 12.5px;
+        line-height: 1.48;
+      }
+      .mf-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .mf-tag-mono {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-strong);
+        color: var(--ink-2);
+      }
+      .mf-card-h { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--ink-1); }
+      .mf-card-p { margin: 0 0 9px; color: var(--ink-2); }
+      .mf-callout {
+        padding: 8px 10px;
+        border-radius: 5px;
+        background: var(--bg-elevated);
+        border-left: 3px solid var(--ink-1);
+        margin-bottom: 8px;
+        font-size: 12px;
+        color: var(--ink-1);
+      }
+      .mf-card-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border);
+      }
+      .mf-qa-scrim { position: fixed; inset: 0; z-index: 92; background: rgba(15, 23, 42, 0.32); }
+      .mf-qa-drawer {
+        position: fixed;
+        top: 0; right: 0; bottom: 0;
+        z-index: 96;
+        width: min(460px, 95vw);
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-surface);
+        color: var(--ink-1);
+        border-left: 1px solid var(--border-strong);
+        box-shadow: var(--shadow-float);
+      }
+      .mf-qa-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        padding: 16px 18px 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      .mf-qa-search-box {
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--border);
+        background: var(--bg-elevated);
+      }
+      .mf-qa-chips, .mf-qa-cats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 8px;
+      }
+      .mf-qa-chip {
+        font-family: var(--font);
+        font-size: 11.5px;
+        padding: 4px 8px;
+        border-radius: 4px;
+        background: var(--bg-surface);
+        color: var(--ink-1);
+        border: 1px solid var(--border-strong);
+        cursor: pointer;
+      }
+      .mf-qa-chip:hover { background: var(--bg-hover); }
+      .mf-qa-cat {
+        font-family: var(--font);
+        font-size: 11px;
+        font-weight: 500;
+        padding: 3px 8px;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--ink-3);
+        border: 1px solid transparent;
+        cursor: pointer;
+      }
+      .mf-qa-cat.active {
+        background: var(--bg-surface);
+        color: var(--ink-1);
+        border-color: var(--border-strong);
+        font-weight: 600;
+      }
+      .mf-qa-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 14px 18px 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .mf-qa-item {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--bg-surface);
+      }
+      .mf-qa-item[open] { border-color: var(--border-strong); }
+      .mf-qa-item summary {
+        padding: 10px 12px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 12.5px;
+        color: var(--ink-1);
+        list-style: none;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .mf-qa-item summary::-webkit-details-marker { display: none; }
+      .mf-qa-item summary::after { content: '+'; font-family: var(--font-mono); color: var(--ink-3); }
+      .mf-qa-item[open] summary::after { content: '−'; }
+      .mf-qa-ans {
+        padding: 0 12px 12px;
+        font-size: 12.5px;
+        color: var(--ink-2);
+        line-height: 1.5;
+      }
+      .mf-qa-tldr {
+        padding: 7px 9px;
+        margin-bottom: 8px;
+        background: var(--bg-elevated);
+        border-left: 3px solid var(--ink-1);
+        border-radius: 4px;
+        color: var(--ink-1);
+        font-weight: 500;
+      }
+    </style>
 
     <!-- Centerpiece Card: Portfolio Equity Curve First -->
     <section class="hero-card" aria-label="Primary visualization">
       <div class="hero-top">
-        <div>
-          <div class="breadcrumb" id="hero-breadcrumb">Portfolio Performance · Paper Account</div>
-          <div class="hero-number num" id="hero-value">$10,000.00</div>
-          <div class="hero-delta num" id="hero-delta">$0.00 (0.00%) · Scrub timeline or run backtest pass</div>
-        </div>
-
         <div class="viz-controls">
           <div class="seg-bar" id="viz-tabs" role="tablist" aria-label="Select visualized data" style="flex-wrap: wrap;">
-            <button type="button" class="seg-tab active" id="viz-portfolio" role="tab" aria-selected="true">Portfolio</button>
-            <button type="button" class="seg-tab" id="viz-prices" role="tab" aria-selected="false">Venue Prices</button>
-            <button type="button" class="seg-tab" id="viz-l2" role="tab" aria-selected="false">Order Book (L2)</button>
-            <button type="button" class="seg-tab" id="viz-oms" role="tab" aria-selected="false">Pod OMS &amp; Queue</button>
-            <button type="button" class="seg-tab" id="viz-tiers" role="tab" aria-selected="false">Edge &amp; Tiers</button>
-            <button type="button" class="seg-tab" id="viz-scanner" role="tab" aria-selected="false">Scanner &amp; VPIN</button>
-            <button type="button" class="seg-tab" id="viz-wave3" role="tab" aria-selected="false">Compounding &amp; 0DTE</button>
-            <button type="button" class="seg-tab" id="viz-niches" role="tab" aria-selected="false">$100 Niches &amp; FastCore</button>
+            <button type="button" class="seg-tab active" id="viz-portfolio" data-explain="tab_overview" role="tab" aria-selected="true">Overview</button>
+            <button type="button" class="seg-tab" id="viz-l2" data-explain="tab_orderbook" role="tab" aria-selected="false">Order Book</button>
+            <button type="button" class="seg-tab" id="viz-oms" data-explain="tab_oms" role="tab" aria-selected="false">Orders &amp; Positions</button>
+            <button type="button" class="seg-tab" id="viz-scanner" data-explain="tab_scanner" role="tab" aria-selected="false">Market Scanner</button>
+            <button type="button" class="seg-tab" id="viz-wave3" data-explain="tab_shadow" role="tab" aria-selected="false">Shadow Desk &amp; Sim</button>
+            <button type="button" class="seg-tab" id="viz-tiers" data-explain="tab_tiers" role="tab" aria-selected="false">Strategy Matrix</button>
+            <button type="button" class="seg-tab" id="viz-niches" data-explain="tab_niches" role="tab" aria-selected="false">Alt-Data Models</button>
+            <button type="button" class="seg-tab" id="viz-prices" data-explain="tab_prices" role="tab" aria-selected="false">Price Chart</button>
           </div>
+        </div>
+
+        <div class="hero-header-row" data-tour="hero-readout" data-explain="hero_summary">
+          <div>
+            <div class="breadcrumb" id="hero-breadcrumb">Portfolio Performance · Paper Account</div>
+            <div class="hero-number num" id="hero-value">$10,000.00</div>
+          </div>
+          <div class="hero-delta num" id="hero-delta">$0.00 (0.00%) · Scrub timeline or run backtest pass</div>
         </div>
       </div>
 
@@ -937,6 +1429,13 @@ UI ARCHITECTURE & REFINEMENTS (v4.0):
 
       <!-- v2.1 Edge & Bankroll Tiers Stage (Optimal Strategy, Tier Table, 15m Crypto, Parlay Explorer) -->
       <div class="l2-clean-view" id="tiers-stage">
+        <div class="mf-subbar">
+          <div class="seg-bar" role="tablist" aria-label="Strategy Matrix subviews">
+            <button type="button" class="seg-tab active" data-tiers-subview="TABLE">Strategy &amp; Bankroll Table</button>
+            <button type="button" class="seg-tab" data-tiers-subview="LABS">15m Crypto &amp; Parlay Calculators</button>
+          </div>
+          <span class="mf-view-caption">Select your bankroll to see which strategies survive fees, spread, and PDT/margin rules.</span>
+        </div>
         <div id="tiers-controls-row" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
           <div class="seg-bar" role="group" aria-label="Bankroll tier presets" style="flex-wrap: wrap;">
             <button type="button" class="seg-tab" data-tier-bankroll="100">$100</button>
@@ -965,8 +1464,8 @@ UI ARCHITECTURE & REFINEMENTS (v4.0):
           </div>
           <div id="tiers-table-body"></div>
         </div>
-        <div class="oms-grid">
-          <div id="tiers-btc15m-panel" class="l2-col-box"></div>
+        <div class="oms-grid mf-subview-hidden" id="tiers-labs-wrap">
+          <div id="tiers-btc15m-panel" class="l2-col-box" data-explain="btc_15m_panel"></div>
           <div id="tiers-parlay-panel" class="l2-col-box">
             <div class="l2-col-hdr">
               <span>Parlay Correlation &amp; Vig Explorer</span>
@@ -1016,6 +1515,13 @@ UI ARCHITECTURE & REFINEMENTS (v4.0):
 
       <!-- v2.2 Market Auto-Discovery, Rule-Trap Hazard, VPIN Toxicity, Completeness & Spillover Stage -->
       <div class="l2-clean-view" id="scanner-stage">
+        <div class="mf-subbar">
+          <div class="seg-bar" role="tablist" aria-label="Scanner subviews">
+            <button type="button" class="seg-tab active" data-scanner-subview="TABLE">Market Opportunities</button>
+            <button type="button" class="seg-tab" data-scanner-subview="LABS">Rule-Trap &amp; VPIN Calculators</button>
+          </div>
+          <span class="mf-view-caption">Ranks markets by net velocity after fees and flags settlement-rule traps before quoting.</span>
+        </div>
         <div id="scanner-controls-row" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
           <div class="seg-bar" role="group" aria-label="Scanner bankroll presets" style="flex-wrap: wrap;">
             <button type="button" class="seg-tab" data-scanner-bankroll="100">$100</button>
@@ -1074,8 +1580,8 @@ UI ARCHITECTURE & REFINEMENTS (v4.0):
           </div>
         </div>
 
-        <div class="oms-grid">
-          <div id="scanner-rule-panel" class="l2-col-box">
+        <div class="oms-grid mf-subview-hidden" id="scanner-labs-wrap">
+          <div id="scanner-rule-panel" class="l2-col-box" data-explain="rule_trap_panel">
             <div class="l2-col-hdr">
               <span>Rule-Trap Hazard Simulator (5-Dim)</span>
               <span>0.00 bps Offline Parity</span>
@@ -1236,11 +1742,11 @@ KXTSA-B3,25,27,200,3</textarea>
       <div class="l2-clean-view" id="wave3-stage">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
           <div class="seg-bar" id="w3-subtabs" role="tablist" aria-label="Wave 3 workspace panels" style="flex-wrap: wrap;">
-            <button type="button" class="seg-tab active" data-w3-view="ALL">All Panels</button>
+            <button type="button" class="seg-tab active" data-w3-view="SHADOW">Shadow Desk</button>
             <button type="button" class="seg-tab" data-w3-view="COMPOUND">Compounding Lab</button>
-            <button type="button" class="seg-tab" data-w3-view="SHADOW">Shadow Desk</button>
             <button type="button" class="seg-tab" data-w3-view="EQUITIES">Equities &amp; 0DTE</button>
             <button type="button" class="seg-tab" data-w3-view="LIP_CLOUD">LIP Shield &amp; Cloud</button>
+            <button type="button" class="seg-tab" data-w3-view="ALL">All Combined</button>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <button type="button" class="mini-btn" id="btn-w3-refresh">Refresh Wave 3 APIs</button>
@@ -1522,6 +2028,14 @@ KXTSA-B3,25,27,200,3</textarea>
 
       <!-- v3.2 $100 Micro-Seed Niches (P1-14..24), LIP $1.00 Cliff & Rust FastCore Stage -->
       <div class="l2-clean-view" id="niches-stage">
+        <div class="mf-subbar">
+          <div class="seg-bar" role="tablist" aria-label="Alt-data niches subviews">
+            <button type="button" class="seg-tab active" data-niches-subview="ALTDATA">Zero-Fee Alt-Data Oracles</button>
+            <button type="button" class="seg-tab" data-niches-subview="MACRO">Macro, Sports &amp; Civic</button>
+            <button type="button" class="seg-tab" data-niches-subview="GUARD">$100 Fee Guard &amp; FastCore</button>
+          </div>
+          <span class="mf-view-caption">Public keyless data models targeting $0.00-maker-fee and rounding-cliff Kalshi series.</span>
+        </div>
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
           <div class="seg-bar" role="group" aria-label="Micro-seed and club bankroll presets" style="flex-wrap: wrap;">
             <button type="button" class="seg-tab active" data-niches-bankroll="100">$100 Personal Seed</button>
@@ -1539,12 +2053,12 @@ KXTSA-B3,25,27,200,3</textarea>
           </div>
         </div>
 
-        <div class="w3-grid-2">
-          <div id="niches-fee-guard-card" class="l2-col-box"></div>
-          <div id="niches-fastcore-card" class="l2-col-box"></div>
+        <div class="w3-grid-2 mf-subview-hidden" id="niches-guard-wrap">
+          <div id="niches-fee-guard-card" class="l2-col-box" data-explain="micro_fee_guard"></div>
+          <div id="niches-fastcore-card" class="l2-col-box" data-explain="fastcore_engine"></div>
         </div>
 
-        <div class="l2-col-box">
+        <div class="l2-col-box mf-subview-hidden" id="niches-macro-wrap" data-explain="macro_niches">
           <div class="l2-col-hdr">
             <span>P1-14..17 · Macro Rounding Cliff, Calendar Hazard, Golf Wave &amp; Senate/SCOTUS Clocks</span>
             <span>Mod-4 Fee-Congruent Maker</span>
@@ -1552,7 +2066,7 @@ KXTSA-B3,25,27,200,3</textarea>
           <div id="niches-macro-sports-grid" class="w3-grid-2"></div>
         </div>
 
-        <div class="l2-col-box">
+        <div class="l2-col-box" id="niches-altdata-wrap" data-explain="altdata_niches">
           <div class="l2-col-hdr">
             <span>P1-18..24 · Zero-Maker-Fee ($0.00) Public Alt-Data Oracles &amp; LIP $1.00 Truncation Shield</span>
             <span>M = 0.00 Exact Edge</span>
@@ -1746,6 +2260,94 @@ KXTSA-B3,25,27,200,3</textarea>
 
   <div class="toast" id="toast"></div>
 
+  <!-- Non-blocking First-Visit Tutorial Prompt -->
+  <div id="mf-help-welcome" class="mf-welcome-toast" hidden role="status">
+    <span>New here? Take a 60-second guided tour or turn on <strong>? Explain</strong> to click anything on screen.</span>
+    <div style="display: flex; gap: 6px; flex-shrink: 0;">
+      <button type="button" class="btn btn-primary" id="mf-help-welcome-start">Start Tour</button>
+      <button type="button" class="btn btn-ghost" id="mf-help-welcome-close" aria-label="Dismiss tutorial prompt">✕</button>
+    </div>
+  </div>
+
+  <!-- Active Explain-Mode Top Pill -->
+  <div id="mf-help-explain-hud" class="mf-hud-pill" hidden role="status" aria-live="polite">
+    <span><strong>? Explain Mode ON</strong> — Hover any highlighted section, or click to pin (buttons won't fire while explaining)</span>
+    <button type="button" class="btn btn-ghost" id="mf-help-explain-exit">Exit (Esc)</button>
+  </div>
+
+  <!-- Interactive 7-Step Guided Tour SVG Spotlight + Card -->
+  <div id="mf-tour-layer" class="mf-tour-layer" hidden>
+    <svg class="mf-tour-svg" aria-hidden="true">
+      <defs>
+        <mask id="mf-tour-mask">
+          <rect x="0" y="0" width="100%" height="100%" fill="white"></rect>
+          <rect id="mf-tour-hole" x="0" y="0" width="0" height="0" rx="6" fill="black"></rect>
+        </mask>
+      </defs>
+      <rect x="0" y="0" width="100%" height="100%" fill="rgba(15, 23, 42, 0.58)" mask="url(#mf-tour-mask)"></rect>
+      <rect id="mf-tour-ring" x="0" y="0" width="0" height="0" rx="6" fill="none" stroke="#94a3b8" stroke-width="2"></rect>
+    </svg>
+    <div id="mf-help-tour-card" class="mf-float-card" role="dialog" aria-modal="false" aria-labelledby="mf-help-tour-title">
+      <div class="mf-card-head">
+        <div style="display: flex; gap: 6px; align-items: center;">
+          <span id="mf-help-tour-step" class="mf-tag-mono">STEP 1 / 7</span>
+          <span id="mf-help-tour-prov" class="mf-tag-mono"></span>
+        </div>
+        <button type="button" class="btn btn-ghost" id="mf-help-tour-close" style="padding: 2px 7px;" aria-label="Close tutorial">✕</button>
+      </div>
+      <h3 id="mf-help-tour-title" class="mf-card-h"></h3>
+      <p id="mf-help-tour-body" class="mf-card-p"></p>
+      <div id="mf-help-tour-action" class="mf-callout"></div>
+      <div class="mf-card-foot">
+        <span style="font-size: 11px; color: var(--ink-3);">Keys: ← → · Esc</span>
+        <div style="display: flex; gap: 6px;">
+          <button type="button" class="btn btn-ghost" id="mf-help-tour-prev">← Back</button>
+          <button type="button" class="btn btn-primary" id="mf-help-tour-next">Next →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ? Explain Mode Floating Popover -->
+  <div id="mf-help-exp-card" class="mf-float-card mf-explain-card" hidden role="dialog" aria-labelledby="mf-help-exp-title">
+    <div class="mf-card-head">
+      <div style="display: flex; gap: 6px; align-items: center;">
+        <span id="mf-help-exp-tag" class="mf-tag-mono"></span>
+        <span id="mf-help-exp-prov" class="mf-tag-mono"></span>
+      </div>
+      <span id="mf-help-exp-pin" style="font-size: 11px; color: var(--ink-3);">Click item to pin</span>
+    </div>
+    <h4 id="mf-help-exp-title" class="mf-card-h"></h4>
+    <p id="mf-help-exp-what" class="mf-card-p"></p>
+    <div class="mf-callout">
+      <strong>Why it matters:</strong> <span id="mf-help-exp-why"></span>
+    </div>
+    <div class="mf-callout" style="border-left-color: var(--ink-3);">
+      <strong>Example:</strong> <span id="mf-help-exp-ex"></span>
+    </div>
+    <div class="mf-card-foot">
+      <button type="button" class="btn btn-ghost" id="mf-help-exp-more" style="width: 100%; text-align: center;">Read full answer in Q&amp;A →</button>
+    </div>
+  </div>
+
+  <!-- Searchable Ask / What Is Everything? Slide-Over Drawer -->
+  <div id="mf-qa-scrim" class="mf-qa-scrim" hidden></div>
+  <aside id="mf-qa-drawer" class="mf-qa-drawer" hidden aria-labelledby="mf-help-qa-heading">
+    <div class="mf-qa-top">
+      <div>
+        <div id="mf-help-qa-heading" style="font-size: 15.5px; font-weight: 700;">What Is Everything? (Q&amp;A Guide)</div>
+        <div style="font-size: 12px; color: var(--ink-3); margin-top: 2px;">Plain-English answers on backtest data, modes, fees, and every metric</div>
+      </div>
+      <button type="button" class="btn btn-ghost" id="mf-help-qa-close">Close</button>
+    </div>
+    <div class="mf-qa-search-box">
+      <input type="search" id="mf-help-qa-search" class="scanner-input" placeholder="Ask a question (e.g. real L2 books?, real money?, Queue Ahead, VPIN, API keys)..." autocomplete="off">
+      <div id="mf-help-qa-chips" class="mf-qa-chips"></div>
+      <div id="mf-help-qa-cats" class="mf-qa-cats"></div>
+    </div>
+    <div id="mf-help-qa-list" class="mf-qa-body"></div>
+  </aside>
+
   <script>
     (function () {
       const MARKETS = [
@@ -1926,7 +2528,7 @@ KXTSA-B3,25,27,200,3</textarea>
           { venue: 'KALSHI', pair_id: 'KXTSA-26NOV29-B280', side: 'NO', open_contracts: 25, avg_entry_cents: 91.0, cost_basis_usd: 22.75 }
         ],
         brierSkillScore: 0.142,
-        w3SubView: 'ALL',
+        w3SubView: 'SHADOW',
         compBankrollUsd: 2500,
         compKappa: 0.25,
         compMaxDd: 0.20,
@@ -6766,6 +7368,7 @@ KXTSA-B3,25,27,200,3</textarea>
         scannerStage.classList.toggle('active', state.vizMode === 'SCANNER');
         wave3Stage.classList.toggle('active', state.vizMode === 'WAVE3');
         nichesStage.classList.toggle('active', state.vizMode === 'NICHES');
+        document.body.dataset.focusedStage = (state.vizMode === 'PORTFOLIO' || state.vizMode === 'PRICES' || state.vizMode === 'L2') ? 'false' : 'true';
         inspectBtn.textContent = state.vizMode === 'L2' ? 'View Prices' : 'View L2 Book';
 
         const currentEquity = state.equityHistory[state.step] || 10000;
@@ -7174,7 +7777,7 @@ KXTSA-B3,25,27,200,3</textarea>
         ctx.fill();
 
         ctx.fillStyle = colInk3;
-        ctx.font = '600 11.5px Plus Jakarta Sans, Inter, sans-serif';
+        ctx.font = '500 11px Inter, -apple-system, Segoe UI, sans-serif';
         ctx.fillText('Step 0', padL, h - 4);
         ctx.fillText(`Step ${MAX_STEPS}`, w - padR - 46, h - 4);
       }
@@ -7215,7 +7818,7 @@ KXTSA-B3,25,27,200,3</textarea>
 
         ctx.strokeStyle = colBorder;
         ctx.fillStyle = colInk3;
-        ctx.font = '600 11px Plus Jakarta Sans, Inter, sans-serif';
+        ctx.font = '500 11px Inter, -apple-system, Segoe UI, sans-serif';
         for (let g = 0; g <= 2; g++) {
           const v = Math.round(minP + (g / 2) * (maxP - minP));
           const y = yOf(v);
@@ -8662,6 +9265,792 @@ KXTSA-B3,25,27,200,3</textarea>
 
       renderExecutionAndPoolDesk();
       renderAll();
+
+      /* ── CLEAN SUB-VIEWS, THEME LABEL SYNC, INTERACTIVE TUTORIAL, ? EXPLAIN & Q&A ── */
+      (function initCleanViewsAndHelpSystem() {
+        const themeBtnEl = document.getElementById('btn-theme');
+        function syncCleanThemeLabel() {
+          if (!themeBtnEl) return;
+          const isDark = document.documentElement.getAttribute('data-theme') === 'slate';
+          themeBtnEl.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+        }
+        syncCleanThemeLabel();
+        if (themeBtnEl) {
+          themeBtnEl.addEventListener('click', () => setTimeout(syncCleanThemeLabel, 0));
+        }
+
+        // 1. Sub-view progressive disclosure switchers (1 clean view at a time)
+        document.querySelectorAll('[data-tiers-subview]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const v = btn.getAttribute('data-tiers-subview') || 'TABLE';
+            document.querySelectorAll('[data-tiers-subview]').forEach(b => b.classList.toggle('active', b === btn));
+            const tblWrap = document.getElementById('tiers-comparison-table-wrap');
+            const banner = document.getElementById('tiers-strategy-banner');
+            const labs = document.getElementById('tiers-labs-wrap');
+            if (tblWrap) tblWrap.classList.toggle('mf-subview-hidden', v !== 'TABLE');
+            if (banner) banner.classList.toggle('mf-subview-hidden', v !== 'TABLE');
+            if (labs) labs.classList.toggle('mf-subview-hidden', v !== 'LABS');
+          });
+        });
+
+        document.querySelectorAll('[data-scanner-subview]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const v = btn.getAttribute('data-scanner-subview') || 'TABLE';
+            document.querySelectorAll('[data-scanner-subview]').forEach(b => b.classList.toggle('active', b === btn));
+            const sumStrip = document.getElementById('scanner-summary-strip');
+            const oppsWrap = document.getElementById('scanner-opportunities-wrap');
+            const labs = document.getElementById('scanner-labs-wrap');
+            if (sumStrip) sumStrip.classList.toggle('mf-subview-hidden', v !== 'TABLE');
+            if (oppsWrap) oppsWrap.classList.toggle('mf-subview-hidden', v !== 'TABLE');
+            if (labs) labs.classList.toggle('mf-subview-hidden', v !== 'LABS');
+          });
+        });
+
+        document.querySelectorAll('[data-niches-subview]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const v = btn.getAttribute('data-niches-subview') || 'ALTDATA';
+            document.querySelectorAll('[data-niches-subview]').forEach(b => b.classList.toggle('active', b === btn));
+            const gWrap = document.getElementById('niches-guard-wrap');
+            const mWrap = document.getElementById('niches-macro-wrap');
+            const aWrap = document.getElementById('niches-altdata-wrap');
+            if (aWrap) aWrap.classList.toggle('mf-subview-hidden', v !== 'ALTDATA');
+            if (mWrap) mWrap.classList.toggle('mf-subview-hidden', v !== 'MACRO');
+            if (gWrap) gWrap.classList.toggle('mf-subview-hidden', v !== 'GUARD');
+          });
+        });
+
+        // 2. Attach data-explain keys onto existing DOM nodes so zero extra icons clutter normal mode
+        const AUTO_EXPLAIN_BY_ID = {
+          'l2-columns': 'l2_ladder',
+          'oms-columns': 'oms_blotter',
+          'oms-gates-strip': 'oms_gates',
+          'scanner-opportunities-wrap': 'scanner_table',
+          'scanner-vpin-panel': 'vpin_panel',
+          'scanner-slate-panel': 'slate_completeness',
+          'scanner-spillover-panel': 'fomc_zq_panel',
+          'w3-shadow-panel': 'shadow_desk_panel',
+          'w3-compounding-panel': 'compounding_panel',
+          'w3-equities-panel': 'equities_wedge_panel',
+          'w3-lip-cloud-panel': 'lip_cloud_panel',
+          'tiers-strategy-banner': 'tiers_rec_banner',
+          'tiers-comparison-table-wrap': 'tiers_matrix_table',
+          'tiers-parlay-panel': 'parlay_copula_panel',
+          'markets-list': 'pulled_markets_list',
+          'trades-list': 'paper_trades_list',
+          'stat-return': 'kpi_net_return',
+          'stat-surviving': 'kpi_surviving_gaps',
+          'stat-trades': 'kpi_paper_trades',
+          'stat-cash': 'kpi_available_cash'
+        };
+        Object.keys(AUTO_EXPLAIN_BY_ID).forEach(domId => {
+          const el = document.getElementById(domId);
+          if (el && !el.hasAttribute('data-explain')) {
+            el.setAttribute('data-explain', AUTO_EXPLAIN_BY_ID[domId]);
+          }
+        });
+
+        // 3. Plain-English Explain Catalog (What it is + Why it matters + Concrete example)
+        const EXPLAIN_DB = {
+          feed_status: {
+            tag: 'FEED', prov: 'Status Indicator', qa: 'backtest-l2',
+            title: 'Active Data Feed Status',
+            what: 'Shows whether the UI is currently viewing the built-in scripted replay or streaming live WebSocket ticks from Python.',
+            why: 'Lets you tell in 1 second whether prices on screen are frozen from a test run or updating live.',
+            ex: 'In backtest mode it says "Live Python Bus" (from the completed backtest); in `run_cockpit.py live` it counts live L2 ticks.'
+          },
+          promo_stage: {
+            tag: 'STAGE', prov: 'Safety Gate', qa: 'real-money',
+            title: 'Deployment Stage Badge',
+            what: 'Tells you which execution stage the backend is locked into: BACKTEST, LIVE_SHADOW (paper), KALSHI_DEMO, or KALSHI_LIVE_CANARY.',
+            why: 'Real money is physically blocked in code unless this reaches LIVE_CANARY with KALSHI_ALLOW_LIVE_MONEY=true.',
+            ex: 'STAGE: BACKTEST or SHADOW means $0.00 of real money can ever be spent.'
+          },
+          data_origin: {
+            tag: 'DATA', prov: 'Provenance', qa: 'backtest-l2',
+            title: 'Data Origin (Hydrated vs. Offline)',
+            what: 'LIVE HYDRATED means this browser tab is connected to your local Python server; OFFLINE DEMO means you opened the HTML file standalone.',
+            why: 'Confirms your Python SQLite ledger, RiskGuardian, and kill-switch API are reachable.',
+            ex: 'Even when LIVE HYDRATED is shown during `backtest --serve`, the underlying backtest events are synthetic unless you ran `record`.'
+          },
+          security_shield: {
+            tag: 'SECURITY', prov: 'AppSec Guard', qa: 'api-keys',
+            title: 'Cybersecurity Shield Status',
+            what: 'Audits anti-withdrawal API locks, DNS-rebinding/CSRF shields, .pem key file permissions, and secret redaction.',
+            why: 'Guarantees that even if a bug occurred, the bot is mathematically blocked from calling withdrawal or transfer endpoints.',
+            ex: 'SHIELD: LOCKED means only order placement/cancellation subpaths on Kalshi are permitted.'
+          },
+          reserve_ratio: {
+            tag: 'CASH LOCKUP', prov: 'Risk Metric', qa: 'maker-vs-taker',
+            title: 'Resting Order Cash Reserve (%)',
+            what: 'Percentage of your bankroll currently locked up as collateral backing open limit orders.',
+            why: 'If 90% of your cash is tied up in resting orders on slow markets, you cannot jump on better opportunities.',
+            ex: 'With a $100 bankroll, two 20-contract bids at 50c lock up $20 -> RESERVE: 20%.'
+          },
+          bss_murphy: {
+            tag: 'CALIBRATION', prov: 'Model Skill', qa: 'bss-murphy',
+            title: 'Brier Skill Score (BSS) & Reliability',
+            what: 'Scoreboard grading whether our probability forecasts beat the market midpoint price on resolved contracts.',
+            why: 'BSS > 0 proves genuine predictive skill; BSS <= 0 means our model is no smarter than the market price.',
+            ex: 'BSS: +0.142 means we reduced squared prediction error by 14.2% compared to naive market midpoints.'
+          },
+          arm_halt: {
+            tag: 'KILL SWITCH', prov: '2-Click Brake', qa: 'arm-halt',
+            title: 'ARM HALT (Two-Step Emergency Stop)',
+            what: 'Two-click emergency brake: Click 1 arms CONFIRM HALT for 5 seconds; Click 2 cancels all open orders and freezes trading.',
+            why: 'Prevents accidental single-click shutdowns while letting you flatten open quotes in under 1 second if news breaks.',
+            ex: 'Click ARM HALT -> button turns red CONFIRM HALT -> click again to cancel every open order immediately.'
+          },
+          exec_pool_desk: {
+            tag: 'DRAWER', prov: 'Sizing & Risk', qa: 'api-keys',
+            title: 'Execution & Liquidity Pool Desk',
+            what: 'Opens the capital allocation drawer showing how your bankroll splits across active orders, buffer cash, and risk caps.',
+            why: 'Prevents over-betting on any single event (2% per-market cap, 3% daily drawdown stop).',
+            ex: 'Slide Custom Pool to $100 or $10,000 to see exact tranche dollar splits.'
+          },
+          data_feeds: {
+            tag: 'DRAWER', prov: 'Inputs & CSV', qa: 'backtest-l2',
+            title: 'Data Feeds & Trade Export',
+            what: 'Controls replay categories, Polymarket fee tier, default contract clip size, and CSV trade export.',
+            why: 'Lets you test how larger clip sizes (e.g. 250 contracts) walk deeper up the order book and pay more slippage.',
+            ex: 'Switch clip size from 50 to 250 and check the Order Book tab to see extra levels swept.'
+          },
+          api_token: {
+            tag: 'AUTH', prov: 'Bearer Token', qa: 'api-keys',
+            title: 'Cockpit API Token',
+            what: 'Stores your local MFAMS_COCKPIT_API_TOKEN in session memory when running live-money or remote SSH sessions.',
+            why: 'Blocks unauthorized local tabs or scripts from hitting /api/kill-switch or reading account state.',
+            ex: 'Not required for localhost backtests; required before enabling KALSHI_LIVE_CANARY.'
+          },
+          sister_desk: {
+            tag: 'PORT 8001', prov: 'Sister Repo', qa: 'tabs-guide',
+            title: 'Sister Equities & Options Desk (Port 8001)',
+            what: 'Opens the companion MFAMS Equities Desk UI if you also have it running on localhost:8001.',
+            why: 'Prediction-market macro probabilities (CPI, Fed cuts) feed hedge signals over to the Equities desk.',
+            ex: 'Leave closed if you are only running Prediction Markets today.'
+          },
+          tab_overview: {
+            tag: 'VIEW 1', prov: 'Main Overview', qa: 'tabs-guide',
+            title: 'Overview Tab',
+            what: 'Shows your overall paper/live account equity curve, 4 headline stats, pulled markets, and recent paper fills.',
+            why: 'Your home screen for checking total PnL, cash balance, and picking a market to inspect.',
+            ex: 'Click any market in Pulled Markets below, then click Order Book to see its bid/ask ladder.'
+          },
+          tab_orderbook: {
+            tag: 'VIEW 2', prov: 'L2 Depth', qa: 'maker-vs-taker',
+            title: 'Order Book (Level-2 Depth)',
+            what: 'Displays the top 5 resting price levels and contract sizes on Kalshi and Polymarket.',
+            why: 'Shows how much liquidity actually exists before your order pushes the price against you (slippage).',
+            ex: 'Outlined rows show which price levels get eaten if you buy a 50-contract clip right now.'
+          },
+          tab_oms: {
+            tag: 'VIEW 3', prov: 'Live Blotter', qa: 'queue-ahead',
+            title: 'Orders & Positions (Live Trading Blotter)',
+            what: 'Your real-time operational blotter during Shadow, Demo, and Live runs: resting limit orders, FIFO queue position, open inventory, and fills.',
+            why: 'This is the #1 screen you watch when strategies are running live.',
+            ex: 'Shows "Queue: 85c" meaning 85 contracts sit ahead of your bid at that price.'
+          },
+          tab_scanner: {
+            tag: 'VIEW 4', prov: 'Discovery', qa: 'rule-traps',
+            title: 'Market Scanner & Rule-Trap Filter',
+            what: 'Scans Kalshi and Polymarket markets, subtracts fees, and flags tricky fine-print settlement rules.',
+            why: 'Saves you from trading markets where timezone cutoffs or word-matching rules create hidden traps.',
+            ex: 'Automatically labels dangerous contracts REJECT_TRAP so pods skip them.'
+          },
+          tab_shadow: {
+            tag: 'VIEW 5', prov: 'Pre-Flight & Sim', qa: 'shadow-vs-live',
+            title: 'Shadow Desk & Simulators',
+            what: 'Houses the 7-Gate Shadow Desk readiness test, Compounding simulator, Equities/0DTE wedge, and Cloud/LIP status.',
+            why: 'Verifies all risk, queue, VPIN, and accounting gates pass before you turn on real API keys.',
+            ex: 'Use the sub-tabs inside to view one clean tool at a time, starting with Shadow Desk.'
+          },
+          tab_tiers: {
+            tag: 'VIEW 6', prov: 'Capital Sizing', qa: 'maker-vs-taker',
+            title: 'Strategy Matrix (By Bankroll Size)',
+            what: 'Ranks which strategies work at $100 vs. $2,500 vs. $25,000+ after fees, adverse selection, and PDT/margin rules.',
+            why: 'Strategies that make money at $50,000 can lose money at $100 due to minimum fee rounding or PDT locks.',
+            ex: 'Drag the bankroll slider to $100 to see why $0-maker-fee Kalshi niches rank #1.'
+          },
+          tab_niches: {
+            tag: 'VIEW 7', prov: '24 Alpha Models', qa: 'fee-guard',
+            title: 'Alt-Data Models ($0-Fee & Macro Niches)',
+            what: 'Shows live/offline signals for specialized Kalshi markets: NWS weather, AAA gas, mortgages, TSA, CPI cliffs, and $100 fee guards.',
+            why: 'Big Wall Street HFT firms ignore small-capacity public-data niches, leaving clean maker edge for a lean desk.',
+            ex: 'Zero-Fee Alt-Data series charge $0.00 maker fees, letting a $100 account compound cleanly.'
+          },
+          tab_prices: {
+            tag: 'VIEW 8', prov: 'Cross-Venue', qa: 'maker-vs-taker',
+            title: 'Cross-Venue Price Chart',
+            what: 'Plots Kalshi vs. Polymarket YES probability over time and shades windows where the gap exceeds trading fees.',
+            why: 'Demonstrates why tiny 1c-2c cross-exchange gaps usually lose money to fees, while big news shocks create real edge.',
+            ex: 'Hover across the chart to compare both venues step-by-step.'
+          },
+          hero_summary: {
+            tag: 'HEADLINE', prov: 'Primary Readout', qa: 'real-money',
+            title: 'Active View Headline Metric',
+            what: 'Summarizes the key dollar figure or top signal for whichever tab you currently have open.',
+            why: 'Gives you an instant pulse check (total account equity on Overview, resting order count on Orders & Positions).',
+            ex: '$10,000.00 is the default starting paper bankroll in simulation mode.'
+          },
+          l2_ladder: {
+            tag: 'L2 DEPTH', prov: 'Order Book', qa: 'maker-vs-taker',
+            title: '5-Level Ask Ladders & Slippage',
+            what: 'Shows resting sell offers stacked from cheapest to most expensive on each exchange.',
+            why: 'If only 20 contracts sit at 48c and you buy 50, your remaining 30 contracts pay 49c-50c.',
+            ex: 'Compare total VWAP cost against $1.00 payout minus fees.'
+          },
+          oms_blotter: {
+            tag: 'OMS QUEUE', prov: 'FIFO & Markouts', qa: 'queue-ahead',
+            title: 'Resting Orders, Inventory & Post-Fill Markouts',
+            what: 'Lists every working maker order (with Queue Ahead count), open positions, and recent fills with +10s / +5m markouts.',
+            why: 'Positive +10s and +5m markouts prove we are getting filled at good prices rather than getting run over on stale quotes.',
+            ex: '10s/5m +1.0c/+13.0c means the market moved in our favor after our limit order filled.'
+          },
+          oms_gates: {
+            tag: 'VALIDATOR', prov: '5 Risk Gates', qa: 'shadow-vs-live',
+            title: 'Promotion & Risk Validation Strip',
+            what: 'Displays automated statistical and risk checks (kill-switch state, bootstrap Sharpe, latency stress).',
+            why: 'Stops you from promoting an overfit or broken strategy to real capital.',
+            ex: 'Local Risk Preview confirms RiskGuardian is intercepting every order.'
+          },
+          scanner_table: {
+            tag: 'SCANNER', prov: 'Market Ranker', qa: 'rule-traps',
+            title: 'Auto-Discovered Market Opportunities',
+            what: 'Ranks candidate markets by annualized return velocity after subtracting fees, spread, and queue waiting time.',
+            why: 'Points your capital at markets that both have positive edge AND turn over fast enough to compound.',
+            ex: 'ALLOW = clean rules; CAUTION_WIDEN = widen spread; REJECT_TRAP = dangerous settlement wording.'
+          },
+          rule_trap_panel: {
+            tag: 'RULES', prov: '5-Trap Auditor', qa: 'rule-traps',
+            title: 'Settlement-Rule Hazard Auditor',
+            what: 'Tests contract wording for 5 common traps: EST vs. UTC midnight cutoffs, > vs. >= ties, TWAP vs. spot oracles, UMA disputes, and exact-word rules.',
+            why: 'Two markets asking the "same" question on two exchanges can resolve differently over a 1-minute timezone rule!',
+            ex: 'Hazard >= 0.55 triggers automatic REJECT_TRAP.'
+          },
+          vpin_panel: {
+            tag: 'TOXICITY', prov: 'VPIN Guard', qa: 'vpin',
+            title: 'VPIN Informed-Flow Toxicity Guard',
+            what: 'Detects when trading volume suddenly turns 80%+ one-sided — a sign someone is trading on breaking news.',
+            why: 'Automatically widens or cancels resting maker quotes before informed traders pick us off.',
+            ex: 'At 95%+ CDF, alert flips to PULL_QUOTES.'
+          },
+          shadow_desk_panel: {
+            tag: 'SHADOW DESK', prov: '7-Gate Test', qa: 'shadow-vs-live',
+            title: 'Autonomous Shadow Desk Readiness Card',
+            what: 'Runs a closed-loop 66-event test through Scanner -> Pods 1-5 -> VPIN -> RiskGuardian -> SimulatedBroker -> SQLite Ledger.',
+            why: 'Confirms 0 sequence gaps, 0 lookahead cheats, balanced double-entry accounting, and positive maker markouts.',
+            ex: 'Click Re-Run Shadow Session to re-verify all 7 canary promotion gates.'
+          },
+          compounding_panel: {
+            tag: 'KELLY SIM', prov: 'Compounding', qa: 'tabs-guide',
+            title: 'Grossman-Zhou Fractional Kelly Simulator',
+            what: 'Simulates bankroll growth using Quarter-Kelly sizing (0.25x) with an automatic drawdown brake.',
+            why: 'Betting Full Kelly (1.0x) causes brutal 50%+ drawdowns; Quarter-Kelly + drawdown cushion compounds smoothly.',
+            ex: 'Compare Recommended Quarter-Kelly vs. Full Kelly and Naive 15m Crypto Taker in the bottom table.'
+          },
+          lip_cloud_panel: {
+            tag: 'LIP & CLOUD', prov: 'Rebates & Ops', qa: 'lip-shield',
+            title: 'Kalshi LIP 1/5th Queue Shield & 24/7 Cloud Status',
+            what: 'Calculates optimal quote placement behind at least 20% of LIP target size to earn daily liquidity rewards without getting sniped.',
+            why: 'Sitting alone at the very front of the book gets picked off; sitting sheltered 1 tick back earns LIP rewards safely.',
+            ex: 'Also shows your 24/7 daemon mode and Discord alert test button.'
+          },
+          micro_fee_guard: {
+            tag: '$100 GUARD', prov: 'Fee Rounding', qa: 'fee-guard',
+            title: '$100 Micro-Bankroll Fee Guard',
+            what: 'Prevents Kalshi’s $0.01 minimum fee ceiling from overcharging 1-contract orders on a small $100 bankroll.',
+            why: 'Buying 1 contract at 50c charges a full 1c maker fee (4x the 0.25c unrounded rate!), whereas 0-fee series or 4/8-contract clips avoid rounding drag.',
+            ex: 'Routes $100 accounts to $0-maker-fee weather/alt-data series first.'
+          },
+          altdata_niches: {
+            tag: '$0 FEE', prov: 'Public Oracles', qa: 'fee-guard',
+            title: 'Zero-Maker-Fee ($0.00) Public Alt-Data Models',
+            what: 'Models public government/industry releases (AAA gas, Freddie Mac mortgages, NHC hurricanes, EIA, Treasury DTS) on $0-maker-fee Kalshi markets.',
+            why: '$0.00 maker fee means 100% of your forecast edge stays in your pocket — ideal for starting with $100-$1,000.',
+            ex: 'Click Refresh Oracles to recompute signals for your chosen seed bankroll.'
+          },
+          pulled_markets_list: {
+            tag: 'MARKETS', prov: 'Replay / Live List', qa: 'backtest-l2',
+            title: 'Pulled Markets List',
+            what: 'Lists the markets loaded in the current session alongside venue midpoints and net spread.',
+            why: 'Click any row to switch the Price Chart or Order Book to that market.',
+            ex: 'Basis Guard means a market was quarantined due to mismatched weather station rules.'
+          },
+          paper_trades_list: {
+            tag: 'FILLS', prov: 'Paper Receipts', qa: 'real-money',
+            title: 'Paper Trades & Slippage Receipts',
+            what: 'Logs simulated fills executed during a replay pass; click any trade to inspect its exact VWAP price and fee receipt.',
+            why: 'Shows gross gap vs. net profit after exchange fees.',
+            ex: 'Click Run Backtest Pass to populate sample cross-venue lead-lag fills.'
+          }
+        };
+
+        // 4. Searchable Plain-English Q&A Knowledge Base (12 Complete Answers)
+        const QA_DB = [
+          {
+            id: 'backtest-l2', cat: 'Backtest & Data', chip: 'Real L2 books in backtest?',
+            q: 'What is the default backtest — does it use real L2 order books?',
+            kw: ['backtest', 'real', 'l2', 'level 2', 'order book', 'synthetic', 'fake', 'historical', 'record', 'parquet'],
+            tldr: 'The matching engine is a real L2 queue simulator, BUT the default out-of-the-box backtest uses a scripted synthetic dataset — not historical live ticks yet.',
+            ans: 'Out of the box, <code>run_cockpit.py backtest</code> feeds a deterministic synthetic event stream (TSA brackets, an NVDA transcript call, and 400 BTC ticks) through <code>SimulatedBroker</code> to verify queue math, 50ms latency, and accounting without shipping gigabytes of data in Git.<br><br><strong>How to backtest on REAL Level-2 order books (no API keys needed):</strong><br>1. Run <code>python run_cockpit.py record --duration-sec 28800</code> to record real live Kalshi + Polymarket WebSocket L2 depth into <code>data/ticks/</code> Parquet files.<br>2. Or run <code>python run_cockpit.py backfill --days 3</code> for keyless historical 1m bid/ask bars (tagged <code>BAR_1M_SYNTH</code> so maker bots never fake passive fills on 1m candles).'
+          },
+          {
+            id: 'real-money', cat: 'Basics & Money', chip: 'Is real money at risk?',
+            q: 'Is any real money at risk right now?',
+            kw: ['real money', 'risk', 'cash', 'lose', 'paper', 'safe', 'live', 'demo', 'stage'],
+            tldr: 'NO. Unless you explicitly add production Kalshi keys AND set KALSHI_ALLOW_LIVE_MONEY=true, $0.00 of real money can be touched.',
+            ans: 'Check the top-left <strong>STAGE</strong> badge. In <code>BACKTEST</code> or <code>LIVE_SHADOW</code>, every order and dollar on screen is 100% paper-simulated on your laptop. Even in <code>KALSHI_DEMO</code>, orders go to Kalshi’s fake-money sandbox (<code>demo.kalshi.co</code>). Real money is double-locked in code behind <code>KALSHI_LIVE_CANARY</code> + <code>KALSHI_ALLOW_LIVE_MONEY=true</code>.'
+          },
+          {
+            id: 'shadow-vs-live', cat: 'Basics & Money', chip: 'Shadow Desk vs. Live?',
+            q: 'What is Shadow Desk vs. Live trading?',
+            kw: ['shadow', 'shadow desk', 'paper', 'live', 'canary', 'demo', 'gates', 'view'],
+            tldr: 'Shadow Desk listens to 100% real live market prices, but simulates our orders and FIFO queue fills locally on paper.',
+            ans: 'Note two places in the UI:<br>• The <strong>Shadow Desk &amp; Sim</strong> tab runs a 66-event pre-flight readiness check testing all <strong>7 Canary Promotion Gates</strong>.<br>• When you run <code>cloud-daemon --mode SHADOW_PAPER --serve</code> or <code>run_cockpit.py live</code>, live markets stream into this exact UI and you watch your live working quotes, FIFO queue position, and fills inside the <strong>Orders &amp; Positions</strong> and <strong>Order Book</strong> tabs.'
+          },
+          {
+            id: 'tabs-guide', cat: 'Basics & Money', chip: 'What does each tab do?',
+            q: 'What do each of the 8 tabs at the top actually do?',
+            kw: ['tabs', 'views', 'navigation', 'overview', 'oms', 'scanner', 'tiers', 'niches', 'guide'],
+            tldr: 'First 4 tabs = day-to-day live trading views; next 4 tabs = strategy research, readiness checks, and sizing.',
+            ans: '• <strong>Overview:</strong> Account equity curve, headline PnL/cash, and market picker.<br>• <strong>Order Book:</strong> 5-level bid/ask depth and VWAP slippage.<br>• <strong>Orders &amp; Positions:</strong> Main live blotter showing resting orders, Queue Ahead, inventory, and post-fill markouts.<br>• <strong>Market Scanner:</strong> Ranks markets after fees and blocks settlement-rule traps.<br>• <strong>Shadow Desk &amp; Sim:</strong> 7-gate pre-flight test, Kelly compounding sim, and Cloud/LIP status.<br>• <strong>Strategy Matrix:</strong> Best strategies for $100 vs. $2.5k vs. $25k+.<br>• <strong>Alt-Data Models:</strong> $0-maker-fee public data models (weather, gas, mortgages, TSA, CPI).<br>• <strong>Price Chart:</strong> Kalshi vs. Polymarket historical price comparison.'
+          },
+          {
+            id: 'queue-ahead', cat: 'Orders & Fees', chip: 'What is Queue Ahead?',
+            q: 'What does "Queue Ahead" mean on an order?',
+            kw: ['queue', 'queue ahead', 'fifo', 'line', 'waiting', 'resting', 'fill'],
+            tldr: 'How many contracts are already waiting in line ahead of your limit order at that exact price.',
+            ans: 'Exchanges fill limit orders first-come, first-served. If 400 contracts are already bidding <code>48¢</code> when we place a 20-contract bid at <code>48¢</code>, our <strong>Queue Ahead is 400</strong> — 400 contracts must trade at 48¢ before our first contract fills. Thin queues fill faster and avoid only getting filled when bad news dumps the market.'
+          },
+          {
+            id: 'maker-vs-taker', cat: 'Orders & Fees', chip: 'Why Maker vs. Taker?',
+            q: 'Why do we use Maker limit orders instead of Taker market orders?',
+            kw: ['maker', 'taker', 'limit', 'market', 'spread', 'fee', 'fees', 'cost'],
+            tldr: 'Takers pay the bid-ask spread PLUS up to 1.75c/contract in Kalshi fees; Makers earn the spread and pay 0c to 0.44c.',
+            ans: 'At a <code>50¢</code> contract price, crossing the spread as a Kalshi <strong>taker</strong> costs <code>1.75¢</code> in fees plus half the spread (~<code>1.5¢</code>) = <strong>3.25¢ hurdle</strong> before you break even! Posting a passive <code>post_only</code> <strong>maker</strong> limit order costs <strong>0.00¢</strong> on fee-exempt series (and max <code>0.44¢</code> on standard series) while capturing the bid-ask spread.'
+          },
+          {
+            id: 'vpin', cat: 'Quant & Risk', chip: 'What is VPIN?',
+            q: 'What is VPIN (Flow Toxicity)?',
+            kw: ['vpin', 'toxicity', 'toxic', 'sharks', 'informed', 'adverse selection', 'pull quotes'],
+            tldr: 'Our "informed trader radar" — it spots sudden one-sided buying or selling when someone knows breaking news early.',
+            ans: 'Normal trading is balanced two-way flow (~50% buys / ~50% sells). When news breaks or an informed trader sweeps the book, equal-volume buckets become 85%+ one-sided. High <strong>VPIN</strong> triggers our desk to automatically widen spreads or cancel resting maker quotes (<code>PULL_QUOTES</code>) so we don’t get sniped.'
+          },
+          {
+            id: 'rule-traps', cat: 'Quant & Risk', chip: 'What are Rule Traps?',
+            q: 'What are Settlement Rule Traps in prediction markets?',
+            kw: ['rule', 'trap', 'hazard', 'settlement', 'oracle', 'uma', 'timezone', 'twap'],
+            tldr: 'Fine-print contract rules (timezones, strict > vs. >=, oracles, exact words) that cause seemingly identical markets to settle differently.',
+            ans: 'Our 5-dimension <strong>Rule-Trap Auditor</strong> automatically scans contract rules for:<br>1. <strong>Timezone cutoffs:</strong> Midnight UTC vs. 11:59 PM ET.<br>2. <strong>Tie boundaries:</strong> Strictly <code>&gt;</code> vs. inclusive <code>&gt;=</code>.<br>3. <strong>Oracle mismatches:</strong> Kalshi 60-second BRTI average vs. Binance 1-minute close, or NWS airport station KMDW vs. KORD.<br>4. <strong>UMA disputes:</strong> Optimistic oracle challenge risk on Polymarket.<br>5. <strong>Exact-word rules:</strong> Saying "inflationary" does NOT count for "inflation".'
+          },
+          {
+            id: 'bss-murphy', cat: 'Quant & Risk', chip: 'What is BSS / Murphy?',
+            q: 'What is Brier Skill Score (BSS) and Murphy Calibration?',
+            kw: ['bss', 'brier', 'murphy', 'calibration', 'reliability', 'skill'],
+            tldr: 'Grades whether our model’s probabilities actually beat the market midpoint on resolved events (BSS > 0 = real edge).',
+            ans: '• <strong>BSS &gt; 0:</strong> Our probability forecasts have lower squared error than the market price.<br>• <strong>Murphy Reliability (REL, lower is better):</strong> Checks honesty — when our model predicts 70%, does YES happen ~70% of the time?<br>• If BSS drops below zero or REL drifts out of calibration, our promotion gate blocks live deployment.'
+          },
+          {
+            id: 'fee-guard', cat: 'Orders & Fees', chip: 'How does $100 Fee Guard work?',
+            q: 'Why do $100 accounts need the Micro-Bankroll Fee Guard?',
+            kw: ['100', 'micro', 'seed', 'fee guard', 'rounding', 'mod 4', 'zero fee'],
+            tldr: 'Kalshi rounds fees UP to the nearest cent, which can quadruple fee drag on 1-contract orders unless you trade $0-fee series or 4/8-contract clips.',
+            ans: 'With a small <code>$100</code> bankroll:<br>1. Start on <strong>$0-maker-fee series</strong> (NWS weather <code>KXHIGH*</code>, AAA gas, Freddie Mac mortgages, TSA) where maker fee is literally <code>$0.00</code> even for 1 contract.<br>2. On fee-bearing series, <code>MicroBankrollFeeGuard</code> sizes clips in multiples of 4 or 8 contracts so cent-rounding doesn’t overcharge you.'
+          },
+          {
+            id: 'lip-shield', cat: 'Orders & Fees', chip: 'What is LIP 1/5th Shield?',
+            q: 'What is Kalshi LIP and the 1/5th Queue Shield?',
+            kw: ['lip', 'rebate', 'incentive', 'shield', '1/5', 'cannon fodder'],
+            tldr: 'Kalshi’s Liquidity Incentive Program pays daily cash rewards for resting quotes — and our shield places quotes safely behind 20% of target depth.',
+            ans: 'Posting alone at the best bid makes you "cannon fodder" for fast takers. Kalshi’s LIP reference price ignores thin orders smaller than 1/5th of Target Size, so our engine tucks quotes right at the qualifying band behind existing depth to earn rewards safely.'
+          },
+          {
+            id: 'api-keys', cat: 'Basics & Money', chip: 'How to turn on API keys?',
+            q: 'What API keys do I need to run live strategies?',
+            kw: ['api', 'key', 'keys', 'kalshi', 'pem', 'env', 'start', 'live', 'setup'],
+            tldr: 'Only 1 free key is needed: a Trade-Only Kalshi API Key ID + .pem file (all weather/macro data feeds and Polymarket reads are keyless).',
+            ans: '1. Copy <code>.env.example</code> to <code>.env</code>.<br>2. Create a free <strong>Trade-Only</strong> API key on <code>demo.kalshi.co</code> (paper sandbox) and/or <code>kalshi.com</code> (live) and save the <code>.pem</code> file in <code>keys/</code>.<br>3. Set <code>MFAMS_DAEMON_MODE=SHADOW_PAPER</code> first, then <code>KALSHI_DEMO</code>, and only set <code>KALSHI_LIVE_CANARY</code> + <code>KALSHI_ALLOW_LIVE_MONEY=true</code> once all Shadow &amp; Demo checks pass.'
+          },
+          {
+            id: 'arm-halt', cat: 'Quant & Risk', chip: 'How does ARM HALT work?',
+            q: 'How does the ARM HALT emergency kill-switch work?',
+            kw: ['halt', 'kill', 'stop', 'emergency', 'cancel', 'brake'],
+            tldr: 'Click ARM HALT once to unlock CONFIRM HALT for 5 seconds; click CONFIRM HALT to cancel all resting orders and latch RiskGuardian.',
+            ans: 'The 2-step interlock prevents accidental clicks during meetings while giving you an instant emergency brake if data lags or unexpected headlines hit.'
+          }
+        ];
+
+        // 5. Guided 7-Step Interactive Spotlight Tour
+        const TOUR_STEPS = [
+          {
+            sel: '[data-tour="mode-status"]',
+            prov: 'SAFETY & DATA TRUTH',
+            prepare: () => { state.vizMode = 'PORTFOLIO'; renderAll(); },
+            title: '1. Mode, Stage & Data Truth',
+            body: 'Check these top-left tags first. Right now STAGE: BACKTEST means $0 of real money can be spent, and the default backtest uses scripted synthetic L2 events until you run live/recorded feeds.',
+            act: 'Tip: Click Data Feeds or run "run_cockpit.py live" when you want real-time Kalshi + Polymarket order books.'
+          },
+          {
+            sel: '[data-tour="hero-readout"]',
+            prov: 'OVERVIEW TAB',
+            prepare: () => { state.vizMode = 'PORTFOLIO'; renderAll(); },
+            title: '2. Navigation Bar & Headline Readout',
+            body: 'Use the 8 clean tabs above to switch views one at a time. Overview shows your account equity curve, Pulled Markets on the bottom-left, and Paper Trades on the bottom-right.',
+            act: 'Try after tour: Click any market in Pulled Markets, or click "Run Backtest Pass" to simulate cross-venue fills.'
+          },
+          {
+            sel: '#l2-columns',
+            prov: 'ORDER BOOK TAB',
+            prepare: () => { state.vizMode = 'L2'; renderAll(); },
+            title: '3. Level-2 Order Book & Fee Hurdle',
+            body: 'Instead of guessing from a single last price, this view shows the top 5 resting sell levels on each venue and calculates exact VWAP slippage + exchange fees.',
+            act: 'Key takeaway: Taker fees at 50c eat ~1.75c/contract — which is why our pods post passive Maker limit orders instead.'
+          },
+          {
+            sel: '#oms-columns',
+            prov: 'ORDERS & POSITIONS TAB',
+            prepare: () => { state.vizMode = 'OMS'; renderAll(); },
+            title: '4. Your Actual Live Trading Blotter',
+            body: 'When you run Shadow Paper, Kalshi Demo, or Live Canary, THIS is your live operational blotter: working maker orders, exact FIFO Queue Ahead count, open positions, and +10s/+5m markouts.',
+            act: 'Watch Queue Ahead: smaller queue numbers get filled faster without waiting behind giant walls.'
+          },
+          {
+            sel: '#scanner-opportunities-wrap',
+            prov: 'MARKET SCANNER TAB',
+            prepare: () => {
+              state.vizMode = 'SCANNER';
+              renderAll();
+              const tBtn = document.querySelector('[data-scanner-subview="TABLE"]');
+              if (tBtn) tBtn.click();
+            },
+            title: '5. Market Scanner & Rule-Trap Filter',
+            body: 'Ranks markets by net velocity after fees and automatically flags settlement-rule traps (UTC vs. ET midnight cutoffs, tie rules, UMA disputes) before quoting.',
+            act: 'Switch to "Rule-Trap & VPIN Calculators" inside this tab anytime to test custom contract wording.'
+          },
+          {
+            sel: '#w3-shadow-panel',
+            prov: 'SHADOW DESK & SIM TAB',
+            prepare: () => {
+              state.vizMode = 'WAVE3';
+              state.w3SubView = 'SHADOW';
+              renderAll();
+            },
+            title: '6. Shadow Desk 7-Gate Pre-Flight Check',
+            body: 'Runs a closed-loop stress test across Pods 1–5, VPIN quote-pulls, and double-entry SQLite accounting to verify all 7 Canary Promotion Gates pass.',
+            act: 'Use the sub-tabs above this card to inspect the Kelly Compounding Lab, 0DTE Wedge, or Cloud/LIP status.'
+          },
+          {
+            sel: '[data-tour="arm-halt"]',
+            prov: 'EMERGENCY BRAKE & HELP',
+            prepare: () => { state.vizMode = 'PORTFOLIO'; renderAll(); },
+            title: '7. Emergency Halt & "? Explain" Mode',
+            body: 'ARM HALT is your 2-click kill switch (Click 1 arms for 5s, Click 2 cancels all orders). And anytime you wonder what a number or button means, toggle "? Explain" or "Ask / Q&A" right next to it!',
+            act: 'You’re all set — click Finish, or press "?" on your keyboard anytime to inspect any metric on screen.'
+          }
+        ];
+
+        const tourLayer = document.getElementById('mf-tour-layer');
+        const tourHole = document.getElementById('mf-tour-hole');
+        const tourRing = document.getElementById('mf-tour-ring');
+        const tourCard = document.getElementById('mf-help-tour-card');
+        const explainHud = document.getElementById('mf-help-explain-hud');
+        const expCard = document.getElementById('mf-help-exp-card');
+        const btnExplain = document.getElementById('mf-btn-explain');
+        const qaDrawer = document.getElementById('mf-qa-drawer');
+        const qaScrim = document.getElementById('mf-qa-scrim');
+        const qaSearch = document.getElementById('mf-help-qa-search');
+        const welcomeToast = document.getElementById('mf-help-welcome');
+
+        let tourIdx = -1;
+        let explainOn = false;
+        let pinnedEl = null;
+        let activeQaLink = 'backtest-l2';
+        let qaCatFilter = 'All';
+
+        function positionCardNearRect(cardEl, rect) {
+          const pad = 12;
+          const cw = Math.min(370, window.innerWidth - 24);
+          const ch = cardEl.offsetHeight || 230;
+          let left = clamp(rect.left, pad, Math.max(pad, window.innerWidth - cw - pad));
+          let top = rect.bottom + 12;
+          if (top + ch > window.innerHeight - pad) {
+            top = Math.max(pad, rect.top - ch - 12);
+          }
+          if (rect.height > window.innerHeight * 0.55) {
+            top = Math.max(70, pad + 56);
+            left = Math.max(pad, window.innerWidth - cw - 24);
+          }
+          cardEl.style.left = `${Math.round(left)}px`;
+          cardEl.style.top = `${Math.round(top)}px`;
+        }
+
+        // --- TOUR LOGIC ---
+        function syncTourGeometry() {
+          if (tourIdx < 0 || tourIdx >= TOUR_STEPS.length) return;
+          const st = TOUR_STEPS[tourIdx];
+          const el = document.querySelector(st.sel);
+          if (!el) return;
+          const r = el.getBoundingClientRect();
+          const pad = 6;
+          const x = Math.max(4, r.left - pad);
+          const y = Math.max(4, r.top - pad);
+          const w = Math.min(window.innerWidth - 8, r.width + pad * 2);
+          const h = Math.min(window.innerHeight - 8, r.height + pad * 2);
+          tourHole.setAttribute('x', String(x));
+          tourHole.setAttribute('y', String(y));
+          tourHole.setAttribute('width', String(Math.max(0, w)));
+          tourHole.setAttribute('height', String(Math.max(0, h)));
+          tourRing.setAttribute('x', String(x));
+          tourRing.setAttribute('y', String(y));
+          tourRing.setAttribute('width', String(Math.max(0, w)));
+          tourRing.setAttribute('height', String(Math.max(0, h)));
+          positionCardNearRect(tourCard, r);
+        }
+
+        function showTourStep(idx) {
+          if (idx < 0 || idx >= TOUR_STEPS.length) {
+            stopTour();
+            return;
+          }
+          setExplainMode(false);
+          closeQaDrawer();
+          if (welcomeToast) welcomeToast.hidden = true;
+          tourIdx = idx;
+          const st = TOUR_STEPS[idx];
+          if (typeof st.prepare === 'function') st.prepare();
+          tourLayer.hidden = false;
+          document.getElementById('mf-help-tour-step').textContent = `STEP ${idx + 1} / ${TOUR_STEPS.length}`;
+          document.getElementById('mf-help-tour-prov').textContent = st.prov;
+          document.getElementById('mf-help-tour-title').textContent = st.title;
+          document.getElementById('mf-help-tour-body').textContent = st.body;
+          document.getElementById('mf-help-tour-action').textContent = st.act;
+          document.getElementById('mf-help-tour-prev').disabled = idx === 0;
+          document.getElementById('mf-help-tour-next').textContent = idx === TOUR_STEPS.length - 1 ? 'Finish' : 'Next →';
+          const target = document.querySelector(st.sel);
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          requestAnimationFrame(() => setTimeout(syncTourGeometry, 60));
+        }
+
+        function stopTour() {
+          tourIdx = -1;
+          tourLayer.hidden = true;
+          try { localStorage.setItem('mfams_cockpit_tour_seen', '1'); } catch (_e) {}
+        }
+
+        // --- EXPLAIN MODE LOGIC ---
+        function clearPinnedExplain() {
+          if (pinnedEl) {
+            pinnedEl.classList.remove('mf-explain-pinned');
+            pinnedEl = null;
+          }
+          expCard.hidden = true;
+        }
+
+        function setExplainMode(on) {
+          explainOn = Boolean(on);
+          if (explainOn) {
+            stopTour();
+            closeQaDrawer();
+            if (welcomeToast) welcomeToast.hidden = true;
+            document.body.setAttribute('data-explain-mode', 'on');
+          } else {
+            document.body.removeAttribute('data-explain-mode');
+            clearPinnedExplain();
+          }
+          if (btnExplain) btnExplain.setAttribute('aria-pressed', explainOn ? 'true' : 'false');
+          if (explainHud) explainHud.hidden = !explainOn;
+        }
+
+        function renderExplainPopover(el, isPinned) {
+          const key = el.getAttribute('data-explain');
+          const info = EXPLAIN_DB[key];
+          if (!info) return;
+          activeQaLink = info.qa || 'tabs-guide';
+          document.getElementById('mf-help-exp-tag').textContent = info.tag;
+          document.getElementById('mf-help-exp-prov').textContent = info.prov;
+          document.getElementById('mf-help-exp-pin').textContent = isPinned ? 'Pinned (Esc to unpin)' : 'Click item to pin';
+          document.getElementById('mf-help-exp-title').textContent = info.title;
+          document.getElementById('mf-help-exp-what').textContent = info.what;
+          document.getElementById('mf-help-exp-why').textContent = info.why;
+          document.getElementById('mf-help-exp-ex').textContent = info.ex;
+          expCard.hidden = false;
+          positionCardNearRect(expCard, el.getBoundingClientRect());
+        }
+
+        document.addEventListener('pointerover', e => {
+          if (!explainOn || pinnedEl) return;
+          const t = e.target && e.target.closest ? e.target.closest('[data-explain]') : null;
+          if (t) renderExplainPopover(t, false);
+        });
+
+        document.addEventListener('click', e => {
+          if (!explainOn) return;
+          if (expCard && !expCard.hidden && expCard.contains(e.target)) return;
+          if (explainHud && explainHud.contains(e.target)) return;
+          if (btnExplain && btnExplain.contains(e.target)) return;
+          const t = e.target && e.target.closest ? e.target.closest('[data-explain]') : null;
+          if (t) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (pinnedEl === t) {
+              clearPinnedExplain();
+            } else {
+              if (pinnedEl) pinnedEl.classList.remove('mf-explain-pinned');
+              pinnedEl = t;
+              t.classList.add('mf-explain-pinned');
+              renderExplainPopover(t, true);
+            }
+          } else if (pinnedEl) {
+            clearPinnedExplain();
+          }
+        }, true);
+
+        // --- Q&A DRAWER LOGIC ---
+        const QA_CATS = ['All', 'Basics & Money', 'Backtest & Data', 'Orders & Fees', 'Quant & Risk'];
+        function renderQaDrawer(focusId) {
+          const qRaw = String((qaSearch && qaSearch.value) || '').trim().toLowerCase();
+          const tokens = qRaw ? qRaw.split(/\s+/).filter(Boolean) : [];
+
+          const catsEl = document.getElementById('mf-help-qa-cats');
+          if (catsEl) {
+            catsEl.innerHTML = QA_CATS.map(c =>
+              `<button type="button" class="mf-qa-cat ${qaCatFilter === c ? 'active' : ''}" data-qa-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+            ).join('');
+            catsEl.querySelectorAll('[data-qa-cat]').forEach(b => {
+              b.addEventListener('click', () => {
+                qaCatFilter = b.getAttribute('data-qa-cat') || 'All';
+                renderQaDrawer(null);
+              });
+            });
+          }
+
+          const chipsEl = document.getElementById('mf-help-qa-chips');
+          if (chipsEl && !chipsEl.hasChildNodes()) {
+            chipsEl.innerHTML = QA_DB.slice(0, 7).map(item =>
+              `<button type="button" class="mf-qa-chip" data-qa-jump="${escapeHtml(item.id)}">${escapeHtml(item.chip)}</button>`
+            ).join('');
+            chipsEl.querySelectorAll('[data-qa-jump]').forEach(b => {
+              b.addEventListener('click', () => {
+                if (qaSearch) qaSearch.value = '';
+                qaCatFilter = 'All';
+                renderQaDrawer(b.getAttribute('data-qa-jump'));
+              });
+            });
+          }
+
+          const matches = QA_DB.filter(item => {
+            if (qaCatFilter !== 'All' && item.cat !== qaCatFilter) return false;
+            if (tokens.length === 0) return true;
+            const hay = `${item.q} ${item.tldr} ${item.ans} ${(item.kw || []).join(' ')}`.toLowerCase();
+            return tokens.every(tok => hay.includes(tok));
+          });
+
+          const listEl = document.getElementById('mf-help-qa-list');
+          if (!listEl) return;
+          if (matches.length === 0) {
+            listEl.innerHTML = `<div class="empty-state"><p>No match for "${escapeHtml(qRaw)}". Try words like <strong>L2</strong>, <strong>Shadow</strong>, <strong>Queue</strong>, <strong>VPIN</strong>, or <strong>API keys</strong>.</p></div>`;
+            return;
+          }
+          listEl.innerHTML = matches.map((item, idx) => {
+            const shouldOpen = focusId ? item.id === focusId : (tokens.length > 0 || idx === 0);
+            return `
+              <details class="mf-qa-item" data-qa-card="${escapeHtml(item.id)}" ${shouldOpen ? 'open' : ''}>
+                <summary>${escapeHtml(item.q)}</summary>
+                <div class="mf-qa-ans">
+                  <div class="mf-qa-tldr">${escapeHtml(item.tldr)}</div>
+                  <div>${item.ans}</div>
+                </div>
+              </details>
+            `;
+          }).join('');
+
+          if (focusId) {
+            const card = listEl.querySelector(`[data-qa-card="${focusId}"]`);
+            if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }
+
+        function openQaDrawer(focusId) {
+          stopTour();
+          setExplainMode(false);
+          if (welcomeToast) welcomeToast.hidden = true;
+          qaScrim.hidden = false;
+          qaDrawer.hidden = false;
+          document.getElementById('mf-btn-ask').setAttribute('aria-expanded', 'true');
+          if (focusId) qaCatFilter = 'All';
+          renderQaDrawer(focusId || null);
+          if (!focusId && qaSearch) setTimeout(() => qaSearch.focus(), 40);
+        }
+
+        function closeQaDrawer() {
+          qaScrim.hidden = true;
+          qaDrawer.hidden = true;
+          const askBtn = document.getElementById('mf-btn-ask');
+          if (askBtn) askBtn.setAttribute('aria-expanded', 'false');
+        }
+
+        // Wire buttons & shortcuts
+        document.getElementById('mf-btn-tour').addEventListener('click', () => showTourStep(0));
+        document.getElementById('mf-help-tour-close').addEventListener('click', stopTour);
+        document.getElementById('mf-help-tour-prev').addEventListener('click', () => showTourStep(tourIdx - 1));
+        document.getElementById('mf-help-tour-next').addEventListener('click', () => {
+          if (tourIdx >= TOUR_STEPS.length - 1) stopTour();
+          else showTourStep(tourIdx + 1);
+        });
+
+        btnExplain.addEventListener('click', () => setExplainMode(!explainOn));
+        document.getElementById('mf-help-explain-exit').addEventListener('click', () => setExplainMode(false));
+        document.getElementById('mf-help-exp-more').addEventListener('click', () => openQaDrawer(activeQaLink));
+
+        document.getElementById('mf-btn-ask').addEventListener('click', () => {
+          if (qaDrawer.hidden) openQaDrawer(null);
+          else closeQaDrawer();
+        });
+        document.getElementById('mf-help-qa-close').addEventListener('click', closeQaDrawer);
+        qaScrim.addEventListener('click', closeQaDrawer);
+        qaSearch.addEventListener('input', () => renderQaDrawer(null));
+
+        if (welcomeToast) {
+          let seen = false;
+          try { seen = Boolean(localStorage.getItem('mfams_cockpit_tour_seen')); } catch (_e) {}
+          if (!seen) welcomeToast.hidden = false;
+          document.getElementById('mf-help-welcome-start').addEventListener('click', () => showTourStep(0));
+          document.getElementById('mf-help-welcome-close').addEventListener('click', () => {
+            welcomeToast.hidden = true;
+            try { localStorage.setItem('mfams_cockpit_tour_seen', '1'); } catch (_e) {}
+          });
+        }
+
+        window.addEventListener('resize', () => { if (tourIdx >= 0) syncTourGeometry(); });
+        window.addEventListener('scroll', () => { if (tourIdx >= 0) syncTourGeometry(); }, { passive: true });
+
+        window.addEventListener('keydown', e => {
+          const tgt = e.target;
+          const tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
+          const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tgt && tgt.isContentEditable);
+
+          if (e.key === 'Escape') {
+            if (tourIdx >= 0) { stopTour(); return; }
+            if (pinnedEl) { clearPinnedExplain(); return; }
+            if (explainOn) { setExplainMode(false); return; }
+            if (!qaDrawer.hidden) { closeQaDrawer(); return; }
+          }
+          if (tourIdx >= 0 && !inField) {
+            if (e.key === 'ArrowRight') { e.preventDefault(); showTourStep(tourIdx + 1); return; }
+            if (e.key === 'ArrowLeft' && tourIdx > 0) { e.preventDefault(); showTourStep(tourIdx - 1); return; }
+          }
+          if (!inField && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            if (e.key === '?' || e.key === 'e' || e.key === 'E') {
+              e.preventDefault();
+              setExplainMode(!explainOn);
+            } else if (e.key === '/') {
+              e.preventDefault();
+              openQaDrawer(null);
+            }
+          }
+        });
+      })();
     })();
   </script>
 </body>
