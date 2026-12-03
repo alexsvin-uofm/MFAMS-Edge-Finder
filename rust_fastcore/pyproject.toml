@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "mfams-fastcore"
+version = "0.9.0"
+requires-python = ">=3.11"
+description = "Native Rust PyO3 acceleration kernel for MFAMS-Edge-Finder v4.5"
+
+[tool.maturin]
+module-name = "mfams_fastcore"
+features = ["pyo3/extension-module", "pyo3/abi3-py311"]
+strip = true

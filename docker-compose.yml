@@ -1,0 +1,62 @@
+# ╔══════════════════════════════════════════════════════════════════════════╗
+# ║ ▓▒░· MFAMS EDGE FINDER // HARDENED 24/7 US-EAST-1 DOCKER COMPOSE    ·░▒▓ ║
+# ╚══════════════════════════════════════════════════════════════════════════╝
+# Security Architecture:
+#   * `127.0.0.1:8000:8000` binds Cockpit UI strictly to host loopback.
+#   * `read_only: true`, `cap_drop: ["ALL"]`, and `no-new-privileges:true` lock down the container.
+#   * Access securely from your laptop via SSH port-forwarding:
+#       ssh -N -L 8000:127.0.0.1:8000 ubuntu@<your-us-east-1-vps-ip>
+
+services:
+  mfams-trader:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mfams-edge-finder
+    restart: unless-stopped
+    stop_grace_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 256
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CLOUD_REGION: ${CLOUD_REGION:-us-east-1}
+      MFAMS_DAEMON_MODE: ${MFAMS_DAEMON_MODE:-SHADOW_PAPER}
+      MFAMS_BANKROLL_USD: ${MFAMS_BANKROLL_USD:-2500}
+      MFAMS_REBATE_REGIME: ${MFAMS_REBATE_REGIME:-KALSHI_CLIFF_COMBO_LEG}
+      MFAMS_CLIP_CONTRACTS: ${MFAMS_CLIP_CONTRACTS:-25}
+      MFAMS_LIP_TARGET_SIZE: ${MFAMS_LIP_TARGET_SIZE:-1000}
+      MFAMS_LIP_DAILY_POOL_USD: ${MFAMS_LIP_DAILY_POOL_USD:-180}
+      MFAMS_ORDER_GROUP_15S: ${MFAMS_ORDER_GROUP_15S:-150}
+      MFAMS_COCKPIT_API_TOKEN: ${MFAMS_COCKPIT_API_TOKEN:-}
+      MFAMS_ALLOWED_HOSTS: "127.0.0.1,localhost,mfams-edge-finder,mfams-trader"
+      KALSHI_ALLOW_LIVE_MONEY: ${KALSHI_ALLOW_LIVE_MONEY:-false}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./keys:/app/keys:ro
+    networks:
+      mfams-shared-net:
+        aliases:
+          - mfams-edge-finder
+          - mfams-trader
+
+networks:
+  mfams-shared-net:
+    name: mfams-shared-net
+    driver: bridge

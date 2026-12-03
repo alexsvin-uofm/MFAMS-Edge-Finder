@@ -116,6 +116,57 @@ class MetaAllocatorTests(unittest.TestCase):
         )
         self.assertLessEqual(res_large.total_locked_capital_usd, 2_500_001.0)
 
+    def test_s11_and_s12_calibrated_specs_and_allocator_handling(self) -> None:
+        """Verifies S11_CRYPTO_15M_MAKER_TWAP and S12_PARLAY_COMBO_NEGRISK in catalog & allocator."""
+        self.assertEqual(len(CALIBRATED_2026_STRATEGIES), 12)
+        by_id = {s.strategy_id: s for s in CALIBRATED_2026_STRATEGIES}
+
+        s11 = by_id["S11_CRYPTO_15M_MAKER_TWAP"]
+        self.assertEqual(s11.category, "CRYPTO_15M")
+        self.assertAlmostEqual(s11.raw_edge_prob, 0.032, places=6)
+        self.assertAlmostEqual(s11.half_life_sec, 25.0, places=6)
+        self.assertAlmostEqual(s11.rep_price_prob, 0.52, places=6)
+        self.assertAlmostEqual(s11.eff_fee_coeff, 0.004, places=6)
+        self.assertAlmostEqual(s11.kyle_lambda_per_usd, 1.8e-5, places=9)
+        self.assertAlmostEqual(s11.annual_breadth, 320.0, places=6)
+        self.assertAlmostEqual(s11.lockup_days, 0.05, places=6)
+        self.assertAlmostEqual(s11.eng_hours_cost, 95.0, places=6)
+
+        s12 = by_id["S12_PARLAY_COMBO_NEGRISK"]
+        self.assertEqual(s12.category, "ARB_COMBO")
+        self.assertAlmostEqual(s12.raw_edge_prob, 0.028, places=6)
+        self.assertAlmostEqual(s12.half_life_sec, 60.0, places=6)
+        self.assertAlmostEqual(s12.rep_price_prob, 0.32, places=6)
+        self.assertAlmostEqual(s12.eff_fee_coeff, 0.012, places=6)
+        self.assertAlmostEqual(s12.kyle_lambda_per_usd, 8.0e-6, places=9)
+        self.assertAlmostEqual(s12.annual_breadth, 260.0, places=6)
+        self.assertAlmostEqual(s12.lockup_days, 1.0, places=6)
+        self.assertAlmostEqual(s12.eng_hours_cost, 115.0, places=6)
+
+        e11 = EpistemicMicrostructureAllocator.surviving_net_edge_prob(s11, latency_sec=0.35)
+        e12 = EpistemicMicrostructureAllocator.surviving_net_edge_prob(s12, latency_sec=0.35)
+        self.assertAlmostEqual(e11, 0.030693, places=5)
+        self.assertAlmostEqual(e12, 0.025276, places=5)
+
+        res = EpistemicMicrostructureAllocator.optimize_portfolio(
+            TeamConstraints(bankroll_usd=10_000.0, eng_hours_budget=1_200.0)
+        )
+        ev_map = {e.spec.strategy_id: e for e in res.evaluations}
+        self.assertEqual(len(ev_map), 12)
+        for sid, expected_kyle_cap in (
+            ("S11_CRYPTO_15M_MAKER_TWAP", 1705.14),
+            ("S12_PARLAY_COMBO_NEGRISK", 3159.48),
+        ):
+            ev = ev_map[sid]
+            self.assertTrue(ev.in_goldilocks_basin)
+            self.assertLess(ev.hft_profit_ceiling_usd, 300_000.0)
+            self.assertTrue(ev.selected)
+            self.assertGreater(ev.optimal_clip_usd, 0.0)
+            self.assertAlmostEqual(ev.kyle_max_clip_usd, expected_kyle_cap, places=1)
+
+        self.assertLessEqual(res.total_locked_capital_usd, 10_000.01)
+        self.assertLessEqual(res.total_eng_hours_used, 1_200.01)
+
 
 if __name__ == "__main__":
     unittest.main()

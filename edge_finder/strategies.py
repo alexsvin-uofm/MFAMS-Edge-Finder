@@ -61,6 +61,9 @@ from .bus import MarketEvent
 from .models import (
     ExecMode,
     FeeEngine,
+    FidelityTier,
+    L2DeltaEvent,
+    L2SnapshotEvent,
     OrderSide,
     PaperTradeRecord,
     TradePrintEvent,
@@ -194,6 +197,8 @@ class LeadLagImpulseStrategy:
         min_leader_volume: float = 20.0,
         min_net_cents: float = 1.0,
         exec_mode: ExecMode = ExecMode.TWO_LEG_LOCK,
+        allow_synth_bars: bool = False,
+        reject_coarse_1s_timestamps: bool = False,
     ) -> None:
         self.ledger = ledger
         self.clip_contracts = clip_contracts
@@ -203,11 +208,15 @@ class LeadLagImpulseStrategy:
         self.min_leader_volume = min_leader_volume
         self.min_net_cents = min_net_cents
         self.exec_mode = exec_mode
+        self.allow_synth_bars = allow_synth_bars
+        self.reject_coarse_1s_timestamps = reject_coarse_1s_timestamps
 
         # Rolling `(recv_ns, value)` deques keyed by `(pair_id, venue)`
         self._mid_hist: Dict[Tuple[str, Venue], Deque[Tuple[int, float]]] = {}
         self._vol_hist: Dict[Tuple[str, Venue], Deque[Tuple[int, float]]] = {}
         self.impulses_triggered: int = 0
+        self.synth_bars_blocked: int = 0
+        self.coarse_timestamps_blocked: int = 0
 
     @staticmethod
     def _prune(dq: Deque[Tuple[int, float]], cutoff_ns: int) -> None:
@@ -216,6 +225,14 @@ class LeadLagImpulseStrategy:
             dq.popleft()
 
     def on_event(self, event: MarketEvent, book_pair: CrossVenueBookPair) -> None:
+        if isinstance(event, (L2SnapshotEvent, L2DeltaEvent, TradePrintEvent)):
+            if not self.allow_synth_bars and event.fidelity == FidelityTier.BAR_1M_SYNTH:
+                self.synth_bars_blocked += 1
+                return
+            if self.reject_coarse_1s_timestamps and (event.exchange_ts_ms % 1000 == 0):
+                self.coarse_timestamps_blocked += 1
+                return
+
         pid = book_pair.pair.pair_id
         cutoff = event.recv_ns - self.window_ns
 
@@ -271,8 +288,12 @@ class LeadLagImpulseStrategy:
         if recent_vol < self.min_leader_volume:
             return
 
-        # Step 6: Walk full L2 depth for `clip_contracts` and enforce net-of-fee profitability
-        quote = book_pair.best_arbitrage_quote(self.clip_contracts, event.recv_ns)
+        # Step 6: O(1) BBO fast-exit + L2 VWAP walk enforcing net-of-fee profitability
+        quote = book_pair.evaluate_arb(
+            self.clip_contracts,
+            event.recv_ns,
+            min_net_cents=self.min_net_cents,
+        )
         if quote is None or quote.net_edge_cents < self.min_net_cents:
             return
 

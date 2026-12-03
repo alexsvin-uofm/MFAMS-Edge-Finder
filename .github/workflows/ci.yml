@@ -1,0 +1,40 @@
+name: MFAMS Edge Finder CI
+
+on:
+  push:
+    branches: [ main, "**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  unit-and-integration-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install runtime & test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run full offline microstructure, OMS, risk & UI test suite
+        run: |
+          python -m unittest discover -s tests -v
+
+      - name: Smoke-test CLI workflows (allocate, lab, backtest, validate, pool)
+        run: |
+          python run_cockpit.py allocate --bankroll 10000 --hours 400
+          python run_cockpit.py lab
+          python run_cockpit.py backtest --bankroll 10000 --latency-ms 50
+          python run_cockpit.py validate --bankroll 10000 --trials 5
+          python run_cockpit.py pool --bankroll 10000
+          python run_cockpit.py quant-radar --bankroll 10000

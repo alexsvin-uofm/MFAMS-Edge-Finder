@@ -1,0 +1,21 @@
+[package]
+name = "mfams_fastcore"
+version = "0.9.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Zero-allocation Rust PyO3 acceleration kernel for MFAMS-Edge-Finder v4.5 (deci-cent L2 orderbook with fused bitset queue-ahead & LIP reference evaluators, FastVpinRing, FastBrtiBipowerKernel, fast_kelly_slate_waterfill, fast_platt_pava_calibrate_and_murphy, fast_maker_queue_fill_hazard, Bregman/PAVA slate projection, Student-t copula parlay, and Xoshiro256++ cluster bootstrap)"
+license = "MIT"
+
+[lib]
+name = "mfams_fastcore"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.22.6", features = ["extension-module", "abi3-py311"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3
+strip = "symbols"
+panic = "unwind"

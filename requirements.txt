@@ -9,4 +9,4 @@ cryptography>=42.0.0     # Kalshi Ed25519 (Oct 2026+) & legacy RSA-PSS SHA-256 h
 duckdb>=1.0.0            # Optional vectorized SQL analytics directly over `data/ticks/**/*.parquet`
 
 tzdata>=2024.1
-httpx2
+httpx>=0.27.0            # Required by FastAPI Starlette TestClient (`tests/test_ui_server.py`)

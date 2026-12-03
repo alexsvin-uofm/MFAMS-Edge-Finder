@@ -5,8 +5,8 @@
 """
 `edge_finder` — Core market-microstructure & quantitative alpha package for MFAMS Project H.
 
-Architectural Overview (10-Layer Dataflow):
--------------------------------------------
+Architectural Overview (Wave 1 + Wave 2 + Wave 3 Multi-Layer Dataflow):
+-------------------------------------------------------------------------
 1. Epistemic-Microstructure Meta-Allocator (`meta_allocator.py`):
    Mathematically selects optimal `(Category, Strategy)` subsets and dollar clip
    sizes `u_s^*(W)` as a function of bankroll `W`, reaction latency `l_team`,
@@ -20,14 +20,37 @@ Architectural Overview (10-Layer Dataflow):
    Scanner, 60-second BRTI/Chainlink TWAP Partial-Sum Lock-In, `95c-99c` Bond
    Carry Pre-Dispute Recycle Optimizer, and `1c-10c` Tail Convexity Resale.
 
-3. Deterministic Instrument Master (`pair_matcher.py`)
-4. Wire Normalization (`models.py`, `live_ingestor.py`, `hist_backfill.py`)
+3. Deterministic Instrument Master & Auto-Discovery (`pair_matcher.py`, `market_scanner.py`):
+   Kalshi V2 REST & Polymarket Gamma/CLOB auto-discovery, 4-family classification,
+   5-dimension Settlement-Rule & Oracle Hazard Auditor, and velocity ranker.
+
+4. Wire Normalization & Zero-Lookahead Oracles (`models.py`, `live_ingestor.py`, `live_oracles.py`, `hist_backfill.py`):
+   Paired, single-venue, and multi-strike slate WebSocket ingestion plus
+   anti-lookahead ICAO `METAR`/`DSM`, Coinbase + Binance Perp 1Hz synthetic `BRTI`,
+   earnings transcript, and NCAAB rating/clock oracles.
+
 5. Authoritative L2 Order Book State (`orderbook.py`)
 6. Unified Event Spine (`bus.py`)
 7. Dual Laptop Persistence (`storage.py`, `schema.sql`)
-8. Pluggable Strategies & Local UI Bridge (`strategies.py`, `server.py`)
-9. Institutional Alpha & Cross-Asset Pricing (`alpha_models.py`)
+8. Pluggable Strategies, Risk & Local UI Bridge (`strategies.py`, `risk_guardian.py`, `server.py`)
+9. Institutional Alpha, Parlay Copulas & Pricing (`alpha_models.py`, `parlay_pricer.py`)
 10. Uncrowded Niche Exploitation Engines (`niche_exploits.py`)
+11. 15m Crypto, Futures, Equities & Bankroll-Tier Engine (`crypto_futures_equities.py`, `BankrollTierComparisonEngine`)
+12. Flow Toxicity, Slate Completeness & Cross-Asset Spillover (`microstructure_toxicity.py`):
+    Volume-bucketed `VPIN` (BVC/direct/blended), `EventSlateState` sum-to-100c
+    completeness & butterfly scanner, ETF earnings dispersion, and CME `ZQ` FOMC jump extraction.
+13. Closed-Loop Autonomous Shadow Desk (`shadow_desk.py`):
+    Hazard-filtered discovery provisioning (`MarketAutoDiscoveryScanner`), `UnifiedEventBus`
+    multi-topology wiring, `VPIN` spread widening & quote pulls, `Pod1..Pod5`,
+    `RiskGuardian`, `SimulatedBroker`/`KalshiOrderManager`, and 7-gate `PromotionReadinessCard`.
+14. Short-Horizon Multi-Pod Compounding Optimizer (`compounding_sim.py`):
+    Grossman-Zhou drawdown-controlled fractional Kelly, MacLean-Ziemba-Blazenko
+    first-passage hit probabilities, Kyle-cap waterfall reallocation across `$25k` PDT
+    thresholds, and 30d/90d/180d/365d trajectory & failure-mode simulation.
+15. Equities, 0DTE Gamma & Intraday Futures Spillover (`equities_spillover.py`):
+    Breeden-Litzenberger `KXINX` vs. `SPXW` 0DTE digital wedge + dealer `GEX`/`Charm`,
+    Lou-Polk-Skouras overnight/intraday decomposition, `MES`/`MNQ`/`MBT` 5m ORB sizing,
+    and Kalshi macro-to-ETF beta spillover mapping.
 """
 
 from .alpha_models import (
@@ -37,7 +60,163 @@ from .alpha_models import (
     LogitAvellanedaStoikovMaker,
     OnChainSmartMoneyScorer,
 )
-from .bus import UnifiedEventBus
+from .bus import BookTopology, MarketEvent, UnifiedEventBus
+from .cloud_daemon import (
+    CloudDaemonConfig,
+    CloudDaemonMode,
+    CloudTraderDaemon,
+    build_default_cloud_status_snapshot,
+)
+from .compounding_sim import (
+    CompoundingConfig,
+    CompoundingSimulationResult,
+    FailureModeComparison,
+    HorizonTrajectoryStats,
+    MilestoneHitStats,
+    ShortHorizonCompoundingOptimizer,
+    build_default_compounding_snapshot,
+)
+from .crypto_futures_equities import (
+    AssetPlaybookSpec,
+    BankrollTierComparisonEngine,
+    BankrollTierSpec,
+    BipowerVolDecomposition,
+    Btc15mExactKernelPricer,
+    Btc15mPricingResult,
+    CROSS_ASSET_PLAYBOOKS,
+    CrossAssetVelocityRanker,
+    DefinedRiskEarningsIronFly,
+    EquityEarningsVrpAndPeadEngine,
+    FuturesBasisCarryEvaluation,
+    FuturesOfiAndBasisEngine,
+    RankedPlaybookVerdict,
+    StrategyEdgeDecomposition,
+)
+from .discord_notifier import (
+    AlertSeverity,
+    DiscordAlertNotifier,
+    DiscordAlertResult,
+)
+from .equities_spillover import (
+    EquitiesAnd0dteSpilloverEngine,
+    EtfSpilloverImpact,
+    KxinxSpxwWedgeSignal,
+    MICRO_FUTURES_SPECS,
+    MicroFuturesOrbSignal,
+    MicroFuturesSpec,
+    OvernightIntradaySignal,
+    build_default_equities_snapshot,
+)
+from .fastcore_bridge import (
+    FASTCORE_BACKEND,
+    FASTCORE_NATIVE_ACTIVE,
+    FastDeciCentBook,
+    benchmark_fastcore,
+    clamp_kalshi_tick_grid,
+    fast_cluster_bootstrap_sharpe,
+    fast_vpin_bvc_eval,
+    is_valid_kalshi_tick,
+)
+from .hist_backfill import (
+    HistoricalBackfiller,
+    TimestampGranularityAudit,
+    WireLatencyJitterModel,
+    audit_timestamp_granularity,
+)
+from .kalshi_executor import (
+    KalshiApiError,
+    KalshiEnvironment,
+    KalshiExecutionClient,
+    KalshiOrderManager,
+    PromotionStageController,
+    ReconciliationReport,
+    WritePriority,
+    WriteTokenBucketScheduler,
+)
+from .kalshi_macro_sports_niches import (
+    CalendarHazardSignal,
+    CalendarHazardTermStructureScanner,
+    CalendarTenorQuote,
+    GolfCutLineEvaluation,
+    GolfCutLineWavePricer,
+    InflationBracketEvaluation,
+    InflationRoundingCliffEngine,
+    InflationSubcomponentInput,
+    LegislativeProceduralClockEngine,
+    MicroBankrollFeeGuard,
+    MicroClipFeeReport,
+    ProceduralDeadlineEvaluation,
+    build_default_kalshi_niches_snapshot,
+)
+from .kalshi_zero_fee_altdata import (
+    AaaGasAsymmetricPassThroughEngine,
+    BillboardLuminateReconstructor,
+    CdcStateLowerBoundEngine,
+    EiaCrudeApiCascadeEngine,
+    FreddieMacPmmsLockEngine,
+    LipConcentrationPlan,
+    LipTruncationAndCongruenceOptimizer,
+    NhcHurricaneReconLatticeEngine,
+    SpaceXRegulatoryGateAndTariffEngine,
+    TREASURY_DTS_CUSTOMS_API_URL,
+    build_default_altdata_niches_snapshot,
+)
+from .lip_rebate_maker import (
+    CompleteSetQuotePlan,
+    LipBookEvaluation,
+    LipOptimalPlacementEngine,
+    LipProgramParams,
+    LipQueueShieldedMakerStrategy,
+    MakerRebateRegime,
+    MarketMakerApplicationScorecard,
+    build_default_lip_maker_snapshot,
+)
+from .liquidity_pool import (
+    CrossVenueFloatComparison,
+    DeploymentStagePreset,
+    LiquidityPoolArchitect,
+    LiquidityPoolBlueprint,
+    OperationalReadinessItem,
+    PoolTrancheBreakdown,
+    STAGE_PRESETS,
+)
+from .live_ingestor import (
+    KALSHI_DEMO_WS_URL,
+    KALSHI_PROD_WS_URL,
+    KALSHI_WS_SIGN_PATH,
+    LiveIngestorSupervisor,
+    POLY_GLOBAL_WS_URL,
+    POLY_US_WS_URL,
+    parse_kalshi_ws_frame,
+    parse_polymarket_ws_frame,
+    sign_kalshi_request_headers,
+    sign_kalshi_ws_headers,
+)
+from .live_oracles import (
+    AVIATION_WEATHER_METAR_URL,
+    BINANCE_PERP_WS_URL,
+    COINBASE_WS_URL,
+    LiveOraclePoller,
+    MetarAsosDecoder,
+    SyntheticBrtiAggregator,
+    TranscriptAndNcaabNormalizer,
+    build_telemetry_event,
+    clamp_zero_lookahead,
+    sanitize_json_payload,
+)
+from .maker_sim import BrokerPort, SimulatedBroker
+from .market_scanner import (
+    KALSHI_REST_V2_EVENTS_URL,
+    KALSHI_REST_V2_MARKETS_URL,
+    MarketAutoDiscoveryScanner,
+    POLY_GAMMA_EVENTS_URL,
+    POLY_GAMMA_MARKETS_URL,
+    RuleHazardBreakdown,
+    RuleTrapAuditor,
+    ScannedMarketOpportunity,
+    StrategyFamily,
+    build_default_scanner_snapshot,
+)
 from .meta_allocator import (
     CALIBRATED_2026_STRATEGIES,
     EpistemicMicrostructureAllocator,
@@ -46,16 +225,40 @@ from .meta_allocator import (
     StrategySpec,
     TeamConstraints,
 )
+from .microstructure_toxicity import (
+    ButterflyViolationSignal,
+    MultiStrikeCompletenessScanner,
+    SlateCompletenessSignal,
+    SpilloverDispersionAndFomcEngine,
+    VpinBucket,
+    VpinEvaluation,
+    VpinToxicityEngine,
+    build_default_toxicity_snapshot,
+)
 from .models import (
     ArbitrageQuote,
     BookSide,
+    EquitySnapshot,
     ExecMode,
     FeeEngine,
+    FidelityTier,
+    FillRecord,
     L2DeltaEvent,
     L2SnapshotEvent,
+    LiquidityRole,
+    MarketInstrument,
     MatchedPair,
+    OrderAction,
+    OrderIntent,
+    OrderRecord,
     OrderSide,
+    OrderStatus,
     PaperTradeRecord,
+    PositionRecord,
+    PromotionStage,
+    ResolutionEvent,
+    TelemetryEvent,
+    TimeInForce,
     TradePrintEvent,
     Venue,
 )
@@ -67,8 +270,22 @@ from .niche_exploits import (
     EarningsMentionHazardEngine,
     RottenTomatoesNowcaster,
 )
-from .orderbook import CrossVenueBookPair, L2OrderBook, SequenceGapError
+from .orderbook import (
+    CrossVenueBookPair,
+    EventSlateState,
+    L2OrderBook,
+    SequenceGapError,
+    SingleMarketState,
+)
 from .pair_matcher import CanonicalTeamRegistry, MatchDiagnostics, PairMatcher
+from .parlay_pricer import ParlayCorrelationPricer, ParlayLeg, ParlayPricingResult
+from .pod_runners import (
+    Pod1CounterSlateStrategy,
+    Pod2NcaabPortalMakerStrategy,
+    Pod3EarningsMentionStrategy,
+    Pod4WeatherAsosStrategy,
+    Pod5TwapAndLadderLagStrategy,
+)
 from .position_dynamics import (
     BeliefLogitGreeks,
     BigMoverClassification,
@@ -86,7 +303,22 @@ from .position_dynamics import (
     TwapLockInSignal,
     TwapPartialSumLockInEngine,
 )
-from .storage import LedgerStore, ParquetReplayReader, ParquetTickRecorder
+from .risk_guardian import RiskGuardian, RiskLimits
+from .shadow_desk import (
+    AutonomousShadowDesk,
+    PromotionGateCheck,
+    PromotionReadinessCard,
+    ShadowSessionConfig,
+    ShadowSessionReport,
+    build_default_shadow_snapshot,
+)
+from .storage import LedgerStore, ParquetReplayReader, ParquetTickRecorder, PortfolioLedger
+from .validator import (
+    BacktestValidator,
+    EventClusterPnl,
+    PromotionValidationReport,
+    inv_std_norm_cdf,
+)
 
 __all__ = [
     "ArbitrageQuote",
@@ -142,4 +374,178 @@ __all__ = [
     "TwapPartialSumLockInEngine",
     "UnifiedEventBus",
     "Venue",
+    "WireLatencyJitterModel",
+    "WritePriority",
+    "WriteTokenBucketScheduler",
+    "audit_timestamp_granularity",
+    "inv_std_norm_cdf",
+    "sign_kalshi_request_headers",
+    "sign_kalshi_ws_headers",
+    "BacktestValidator",
+    "BookTopology",
+    "BrokerPort",
+    "CrossVenueFloatComparison",
+    "DeploymentStagePreset",
+    "EquitySnapshot",
+    "EventClusterPnl",
+    "EventSlateState",
+    "FidelityTier",
+    "FillRecord",
+    "HistoricalBackfiller",
+    "KalshiApiError",
+    "KalshiEnvironment",
+    "KalshiExecutionClient",
+    "KalshiOrderManager",
+    "LiquidityPoolArchitect",
+    "LiquidityPoolBlueprint",
+    "LiquidityRole",
+    "MarketEvent",
+    "MarketInstrument",
+    "OperationalReadinessItem",
+    "OrderAction",
+    "OrderIntent",
+    "OrderRecord",
+    "OrderStatus",
+    "Pod1CounterSlateStrategy",
+    "Pod2NcaabPortalMakerStrategy",
+    "Pod3EarningsMentionStrategy",
+    "Pod4WeatherAsosStrategy",
+    "Pod5TwapAndLadderLagStrategy",
+    "PoolTrancheBreakdown",
+    "PortfolioLedger",
+    "PositionRecord",
+    "PromotionStage",
+    "PromotionStageController",
+    "PromotionValidationReport",
+    "ReconciliationReport",
+    "ResolutionEvent",
+    "RiskGuardian",
+    "RiskLimits",
+    "STAGE_PRESETS",
+    "SimulatedBroker",
+    "SingleMarketState",
+    "TelemetryEvent",
+    "TimeInForce",
+    "TimestampGranularityAudit",
+    "AssetPlaybookSpec",
+    "BankrollTierComparisonEngine",
+    "BankrollTierSpec",
+    "BipowerVolDecomposition",
+    "Btc15mExactKernelPricer",
+    "Btc15mPricingResult",
+    "CROSS_ASSET_PLAYBOOKS",
+    "CrossAssetVelocityRanker",
+    "DefinedRiskEarningsIronFly",
+    "EquityEarningsVrpAndPeadEngine",
+    "FuturesBasisCarryEvaluation",
+    "FuturesOfiAndBasisEngine",
+    "ParlayCorrelationPricer",
+    "ParlayLeg",
+    "ParlayPricingResult",
+    "RankedPlaybookVerdict",
+    "StrategyEdgeDecomposition",
+    "AVIATION_WEATHER_METAR_URL",
+    "BINANCE_PERP_WS_URL",
+    "ButterflyViolationSignal",
+    "COINBASE_WS_URL",
+    "KALSHI_DEMO_WS_URL",
+    "KALSHI_PROD_WS_URL",
+    "KALSHI_REST_V2_EVENTS_URL",
+    "KALSHI_REST_V2_MARKETS_URL",
+    "KALSHI_WS_SIGN_PATH",
+    "LiveIngestorSupervisor",
+    "LiveOraclePoller",
+    "MarketAutoDiscoveryScanner",
+    "MetarAsosDecoder",
+    "MultiStrikeCompletenessScanner",
+    "POLY_GAMMA_EVENTS_URL",
+    "POLY_GAMMA_MARKETS_URL",
+    "POLY_GLOBAL_WS_URL",
+    "POLY_US_WS_URL",
+    "RuleHazardBreakdown",
+    "RuleTrapAuditor",
+    "ScannedMarketOpportunity",
+    "SlateCompletenessSignal",
+    "SpilloverDispersionAndFomcEngine",
+    "StrategyFamily",
+    "SyntheticBrtiAggregator",
+    "TranscriptAndNcaabNormalizer",
+    "VpinBucket",
+    "VpinEvaluation",
+    "VpinToxicityEngine",
+    "build_default_scanner_snapshot",
+    "build_default_toxicity_snapshot",
+    "build_telemetry_event",
+    "clamp_zero_lookahead",
+    "parse_kalshi_ws_frame",
+    "parse_polymarket_ws_frame",
+    "sanitize_json_payload",
+    "AutonomousShadowDesk",
+    "CompoundingConfig",
+    "CompoundingSimulationResult",
+    "EquitiesAnd0dteSpilloverEngine",
+    "EtfSpilloverImpact",
+    "FailureModeComparison",
+    "HorizonTrajectoryStats",
+    "KxinxSpxwWedgeSignal",
+    "MICRO_FUTURES_SPECS",
+    "MicroFuturesOrbSignal",
+    "MicroFuturesSpec",
+    "MilestoneHitStats",
+    "OvernightIntradaySignal",
+    "PromotionGateCheck",
+    "PromotionReadinessCard",
+    "ShadowSessionConfig",
+    "ShadowSessionReport",
+    "ShortHorizonCompoundingOptimizer",
+    "build_default_compounding_snapshot",
+    "build_default_equities_snapshot",
+    "build_default_shadow_snapshot",
+    "AlertSeverity",
+    "CloudDaemonConfig",
+    "CloudDaemonMode",
+    "CloudTraderDaemon",
+    "CompleteSetQuotePlan",
+    "DiscordAlertNotifier",
+    "DiscordAlertResult",
+    "LipBookEvaluation",
+    "LipOptimalPlacementEngine",
+    "LipProgramParams",
+    "LipQueueShieldedMakerStrategy",
+    "MakerRebateRegime",
+    "MarketMakerApplicationScorecard",
+    "build_default_cloud_status_snapshot",
+    "build_default_lip_maker_snapshot",
+    "CalendarHazardSignal",
+    "CalendarHazardTermStructureScanner",
+    "CalendarTenorQuote",
+    "GolfCutLineEvaluation",
+    "GolfCutLineWavePricer",
+    "InflationBracketEvaluation",
+    "InflationRoundingCliffEngine",
+    "InflationSubcomponentInput",
+    "LegislativeProceduralClockEngine",
+    "MicroBankrollFeeGuard",
+    "MicroClipFeeReport",
+    "ProceduralDeadlineEvaluation",
+    "build_default_kalshi_niches_snapshot",
+    "AaaGasAsymmetricPassThroughEngine",
+    "BillboardLuminateReconstructor",
+    "CdcStateLowerBoundEngine",
+    "EiaCrudeApiCascadeEngine",
+    "FreddieMacPmmsLockEngine",
+    "LipConcentrationPlan",
+    "LipTruncationAndCongruenceOptimizer",
+    "NhcHurricaneReconLatticeEngine",
+    "SpaceXRegulatoryGateAndTariffEngine",
+    "TREASURY_DTS_CUSTOMS_API_URL",
+    "build_default_altdata_niches_snapshot",
+    "FASTCORE_BACKEND",
+    "FASTCORE_NATIVE_ACTIVE",
+    "FastDeciCentBook",
+    "benchmark_fastcore",
+    "clamp_kalshi_tick_grid",
+    "fast_cluster_bootstrap_sharpe",
+    "fast_vpin_bvc_eval",
+    "is_valid_kalshi_tick",
 ]

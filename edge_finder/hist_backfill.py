@@ -35,16 +35,28 @@ NOVEMBER 2026 HISTORICAL L2 DATA LANDSCAPE (WHAT CHANGED & WHAT WORKS NOW)
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import datetime as dt
 import json
+import math
 from pathlib import Path
+import random
 import urllib.parse
 import urllib.request
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 import pyarrow.parquet as pq
 
-from .models import L2SnapshotEvent, MatchedPair, OrderSide, TradePrintEvent, Venue
+from .bus import MarketEvent
+from .models import (
+    FidelityTier,
+    L2SnapshotEvent,
+    MatchedPair,
+    OrderSide,
+    ResolutionEvent,
+    TradePrintEvent,
+    Venue,
+)
 from .storage import ParquetTickRecorder
 
 
@@ -61,13 +73,15 @@ HttpGetJson = Callable[[str, Optional[Dict[str, str]]], object]
 
 
 def _default_http_get_json(url: str, headers: Optional[Dict[str, str]] = None) -> object:
-    """Zero-dependency stdlib HTTPS JSON client with explicit User-Agent and 20s timeout."""
-    req_headers = {"User-Agent": "MFAMS-Edge-Finder/1.5"}
+    """Hardened TLS 1.2+ zero-redirect HTTPS JSON client with 8 MiB response ceiling."""
+    from .security_guard import open_hardened_https
+
+    req_headers = {"User-Agent": "MFAMS-Edge-Finder/3.2"}
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, headers=req_headers)
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    _, raw_bytes = open_hardened_https(req, timeout_sec=20.0, max_bytes=8_388_608)
+    return json.loads(raw_bytes.decode("utf-8"))
 
 
 def _norm_cents(price_val: object) -> float:
@@ -83,11 +97,72 @@ def _infer_kalshi_series_ticker(market_ticker: str) -> str:
     return market_ticker.split("-", 1)[0] if "-" in market_ticker else market_ticker
 
 
+class WireLatencyJitterModel:
+    """
+    Seeded venue-specific log-normal wire-latency model (`ms -> ns`) breaking artificial
+    exact-millisecond timestamp ties when aligning archived Kalshi and Polymarket feeds.
+    """
+
+    def __init__(
+        self,
+        seed: int = 42,
+        kalshi_median_ms: float = 30.0,
+        poly_median_ms: float = 65.0,
+        sigma_ln: float = 0.35,
+    ) -> None:
+        self._rng = random.Random(seed)
+        self.kalshi_mu = math.log(max(1.0, kalshi_median_ms))
+        self.poly_mu = math.log(max(1.0, poly_median_ms))
+        self.sigma_ln = max(0.01, sigma_ln)
+
+    def sample_recv_ns(self, exchange_ts_ms: int, venue: Venue) -> int:
+        mu = self.kalshi_mu if venue == Venue.KALSHI else self.poly_mu
+        delay_ms = self._rng.lognormvariate(mu, self.sigma_ln)
+        return int(exchange_ts_ms * 1_000_000 + round(delay_ms * 1_000_000.0))
+
+
+@dataclass(frozen=True)
+class TimestampGranularityAudit:
+    """Summary of timestamp precision across a historical dataset."""
+    total_events: int
+    coarse_second_events: int
+    coarse_fraction: float
+    synth_bar_events: int
+    disqualified_for_subsecond_lead_lag: bool
+
+
+def audit_timestamp_granularity(events: Iterable[MarketEvent]) -> TimestampGranularityAudit:
+    """
+    Detects `1s`-quantized historical streams (e.g., Polymarket `/v2/trades` integer-second
+    epochs where `exchange_ts_ms % 1000 == 0`) and `BAR_1M_SYNTH` candlestick replays so
+    sub-second lead-lag claims are automatically flagged before capital promotion.
+    """
+    total = 0
+    coarse = 0
+    synth = 0
+    for ev in events:
+        if isinstance(ev, (L2SnapshotEvent, TradePrintEvent)):
+            total += 1
+            if ev.exchange_ts_ms % 1000 == 0:
+                coarse += 1
+            if ev.fidelity == FidelityTier.BAR_1M_SYNTH:
+                synth += 1
+    frac = (coarse / float(total)) if total > 0 else 0.0
+    disq = (synth > 0) or (total >= 5 and frac >= 0.90)
+    return TimestampGranularityAudit(
+        total_events=total,
+        coarse_second_events=coarse,
+        coarse_fraction=round(frac, 4),
+        synth_bar_events=synth,
+        disqualified_for_subsecond_lead_lag=disq,
+    )
+
+
 class HistoricalBackfiller:
     """
     Pulls historical L2 orderbook snapshots, keyless Kalshi 1m bid/ask candlesticks,
-    open-access HuggingFace/Zenodo Parquet dumps, and executed trade prints directly
-    into `ParquetTickRecorder`.
+    open-access HuggingFace/Zenodo Parquet dumps, executed trade prints, and official
+    Kalshi contract settlement resolutions directly into `ParquetTickRecorder`.
     """
 
     def __init__(
@@ -96,15 +171,22 @@ class HistoricalBackfiller:
         http_get: HttpGetJson = _default_http_get_json,
         predexon_api_key: Optional[str] = None,
         pmxt_api_key: Optional[str] = None,
+        jitter_model: Optional[WireLatencyJitterModel] = None,
     ) -> None:
         self.recorder = recorder
         self.http_get = http_get
+        self.jitter_model = jitter_model
         self.predexon_headers = (
             {"x-api-key": predexon_api_key, "Authorization": f"Bearer {predexon_api_key}"}
             if predexon_api_key
             else {}
         )
         self.pmxt_headers = {"Authorization": f"Bearer {pmxt_api_key}"} if pmxt_api_key else {}
+
+    def _to_recv_ns(self, ts_ms: int, venue: Venue) -> int:
+        if self.jitter_model is not None:
+            return self.jitter_model.sample_recv_ns(ts_ms, venue)
+        return ts_ms * 1_000_000
 
     # ── PIPELINE A: KEYLESS KALSHI CUTOFF-AWARE 1-MINUTE BID/ASK CANDLESTICKS ──
 
@@ -149,12 +231,14 @@ class HistoricalBackfiller:
         cur_start = int(start_sec)
         while cur_start < end_sec:
             cur_end = min(int(end_sec), cur_start + step_sec)
+            safe_ticker = urllib.parse.quote(pair.kalshi_ticker, safe="")
+            safe_series = urllib.parse.quote(series, safe="")
             use_hist = settled_cutoff_sec > 0 and cur_end <= settled_cutoff_sec
             if use_hist:
-                base_url = f"{KALSHI_API_V2_BASE}/historical/markets/{pair.kalshi_ticker}/candlesticks"
+                base_url = f"{KALSHI_API_V2_BASE}/historical/markets/{safe_ticker}/candlesticks"
             else:
                 base_url = (
-                    f"{KALSHI_API_V2_BASE}/series/{series}/markets/{pair.kalshi_ticker}/candlesticks"
+                    f"{KALSHI_API_V2_BASE}/series/{safe_series}/markets/{safe_ticker}/candlesticks"
                 )
 
             qs = urllib.parse.urlencode(
@@ -189,7 +273,8 @@ class HistoricalBackfiller:
                         yes_bids=((bid_c, top_sz), (max(1.0, bid_c - 1.0), top_sz * 1.6)),
                         yes_asks=((ask_c, top_sz), (min(99.0, ask_c + 1.0), top_sz * 1.6)),
                         exchange_ts_ms=ts_ms,
-                        recv_ns=ts_ms * 1_000_000,
+                        recv_ns=self._to_recv_ns(ts_ms, Venue.KALSHI),
+                        fidelity=FidelityTier.BAR_1M_SYNTH,
                     )
                 )
                 written += 1
@@ -244,7 +329,7 @@ class HistoricalBackfiller:
                         yes_bids=bids,
                         yes_asks=asks,
                         exchange_ts_ms=ts_ms,
-                        recv_ns=ts_ms * 1_000_000,
+                        recv_ns=self._to_recv_ns(ts_ms, venue_enum),
                     )
                 )
                 written += 1
@@ -268,9 +353,20 @@ class HistoricalBackfiller:
         Automatically handles both nested `bids`/`asks` array columns AND flat top-of-book
         columns (`best_bid`, `best_ask`, `bid_size`, `ask_size`).
         """
-        table = pq.read_table(parquet_path)
-        cols = set(table.column_names)
-        rows = table.slice(0, max_rows).to_pylist()
+        p_obj = Path(parquet_path)
+        if not p_obj.is_file() or p_obj.is_symlink():
+            raise ValueError(f"Invalid or symlinked Parquet path: {parquet_path}")
+        if p_obj.stat().st_size > 268_435_456:
+            raise ValueError(f"Parquet file exceeds 256 MiB safety limit: {parquet_path}")
+        pf = pq.ParquetFile(p_obj)
+        cols = set(pf.schema_arrow.names)
+        rows: List[Dict[str, Any]] = []
+        cap = max(1, int(max_rows))
+        for batch in pf.iter_batches(batch_size=min(cap, 10_000)):
+            need = cap - len(rows)
+            if need <= 0:
+                break
+            rows.extend(batch.slice(0, need).to_pylist())
         written = 0
 
         for r in rows:
@@ -293,6 +389,7 @@ class HistoricalBackfiller:
             if "bids" in cols or "asks" in cols:
                 bids = _parse_level_tuples(r.get("bids") or [])
                 asks = _parse_level_tuples(r.get("asks") or [])
+                row_fidelity = FidelityTier.L2_TICK
             elif "best_bid" in cols or "best_ask" in cols:
                 bb = r.get("best_bid")
                 ba = r.get("best_ask")
@@ -300,6 +397,7 @@ class HistoricalBackfiller:
                 asz = float(r.get("ask_size") or r.get("best_ask_size") or 100.0)
                 bids = ((_norm_cents(bb), bsz),) if bb is not None else ()
                 asks = ((_norm_cents(ba), asz),) if ba is not None else ()
+                row_fidelity = FidelityTier.L1_QUOTE
             else:
                 continue
 
@@ -313,7 +411,8 @@ class HistoricalBackfiller:
                     yes_bids=bids,
                     yes_asks=asks,
                     exchange_ts_ms=ts_ms,
-                    recv_ns=ts_ms * 1_000_000,
+                    recv_ns=self._to_recv_ns(ts_ms, venue),
+                    fidelity=row_fidelity,
                 )
             )
             written += 1
@@ -363,7 +462,7 @@ class HistoricalBackfiller:
                         yes_bids=bids,
                         yes_asks=asks,
                         exchange_ts_ms=ts_ms,
-                        recv_ns=ts_ms * 1_000_000,
+                        recv_ns=self._to_recv_ns(ts_ms, venue),
                     )
                 )
                 written += 1
@@ -393,10 +492,19 @@ class HistoricalBackfiller:
 
             for tr in rows:
                 ts_ms = _parse_ts_ms(tr.get("timestamp", 0))
+                asset_tok = str(tr.get("asset") or tr.get("asset_id") or "")
                 outcome = str(tr.get("outcome", "Yes")).upper()
                 price_c = _norm_cents(tr.get("price", 0.5))
-                yes_c = price_c if outcome == "YES" else round(100.0 - price_c, 2)
-                side = OrderSide.YES if str(tr.get("side", "BUY")).upper() == "BUY" else OrderSide.NO
+                is_no_token = (
+                    bool(pair.poly_no_token_id and asset_tok == pair.poly_no_token_id)
+                    or outcome in ("NO", "UNDER")
+                )
+                yes_c = round(100.0 - price_c, 2) if is_no_token else price_c
+                raw_buy = str(tr.get("side", "BUY")).upper() == "BUY"
+                if is_no_token:
+                    side = OrderSide.NO if raw_buy else OrderSide.YES
+                else:
+                    side = OrderSide.YES if raw_buy else OrderSide.NO
                 self.recorder.record(
                     TradePrintEvent(
                         pair_id=pair.pair_id,
@@ -405,7 +513,7 @@ class HistoricalBackfiller:
                         price_cents=yes_c,
                         size=float(tr.get("size", 1.0)),
                         exchange_ts_ms=ts_ms,
-                        recv_ns=ts_ms * 1_000_000,
+                        recv_ns=self._to_recv_ns(ts_ms, Venue.POLY_GLOBAL),
                         trade_id=str(tr.get("transactionHash") or tr.get("id", "")),
                     )
                 )
@@ -466,7 +574,7 @@ class HistoricalBackfiller:
                         price_cents=_norm_cents(p_raw),
                         size=float(c_raw),  # type: ignore[arg-type]
                         exchange_ts_ms=ts_ms,
-                        recv_ns=ts_ms * 1_000_000,
+                        recv_ns=self._to_recv_ns(ts_ms, Venue.KALSHI),
                         trade_id=str(tr.get("trade_id", "")),
                     )
                 )
@@ -477,6 +585,52 @@ class HistoricalBackfiller:
                 break
 
         return written
+
+    def backfill_kalshi_resolution(
+        self,
+        pair_id: str,
+        kalshi_ticker: str,
+        use_historical_tier: bool = False,
+    ) -> Optional[ResolutionEvent]:
+        """
+        Queries Kalshi `GET /trade-api/v2/markets/{ticker}` (or `/historical/markets/{ticker}`)
+        and records an authoritative `ResolutionEvent` if the market has settled (`result` in `{'yes', 'no'}`).
+        """
+        path_prefix = "historical/markets" if use_historical_tier else "markets"
+        safe_ticker = urllib.parse.quote(kalshi_ticker, safe="")
+        url = f"{KALSHI_API_V2_BASE}/{path_prefix}/{safe_ticker}"
+        resp = self.http_get(url, None)
+        if not isinstance(resp, dict):
+            return None
+        mkt = resp.get("market", resp)
+        if not isinstance(mkt, dict):
+            return None
+
+        res_str = str(mkt.get("result") or "").strip().lower()
+        if res_str not in ("yes", "no"):
+            return None
+
+        outcome_yes = 1 if res_str == "yes" else 0
+        close_ms = _parse_ts_ms(mkt.get("close_time") or mkt.get("expiration_time") or 0)
+        settle_ms = _parse_ts_ms(
+            mkt.get("settlement_ts")
+            or mkt.get("settled_time")
+            or mkt.get("expiration_time")
+            or close_ms
+        )
+        settle_ms = max(close_ms, settle_ms)
+        ev = ResolutionEvent(
+            pair_id=pair_id,
+            venue=Venue.KALSHI,
+            outcome_yes=outcome_yes,
+            close_ts_ms=close_ms,
+            settlement_ts_ms=settle_ms,
+            recv_ns=settle_ms * 1_000_000,
+            payout_per_contract_usd=float(mkt.get("settlement_value_dollars") or 1.0),
+            resolution_source=str(mkt.get("expiration_value") or "KALSHI_OFFICIAL"),
+        )
+        self.recorder.record(ev)
+        return ev
 
 
 def _parse_level_tuples(levels_raw: object) -> Tuple[Tuple[float, float], ...]:

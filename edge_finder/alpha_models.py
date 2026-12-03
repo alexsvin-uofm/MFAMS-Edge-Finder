@@ -11,7 +11,7 @@ LITERATURE & EMPIRICAL FOUNDATIONS
    - Standard equity Avellaneda-Stoikov (2008) assumes arithmetic Brownian motion on `(-inf, +inf)`,
      which violates `[0, 1]` contract bounds, misses heteroskedastic compression `p(1-p)` near
      certainty, and ignores unhedgeable terminal Bernoulli settlement risk `q_T^2 p_T(1-p_T)`.
-   - Following Dalen (2026, *Toward Black-Scholes for Prediction Markets*, arXiv:2510.15205) and
+   - Following Dalen (2025, *Toward Black-Scholes for Prediction Markets*, arXiv:2510.15205) and
      Feil & Nendel (2026, *Optimal Market Making in Prediction Markets*, arXiv:2607.17991), we
      map probability `p in (0, 1)` into log-odds `x = ln(p / (1 - p))`, apply inventory skew
      and spread control in logit space using structural Deadline-Resolution + Adverse-Selection
@@ -23,9 +23,11 @@ LITERATURE & EMPIRICAL FOUNDATIONS
      mandatory `3:1` two-sided balance rule.
 
 2. **On-Chain Informed-Wallet & Wash-Filter Pipeline (`OnChainSmartMoneyScorer`)**:
-   - Across 1.72M Polymarket accounts, only `3.14%` drive price discovery (arXiv:2605.00459),
-     while `~24.2%` of historical share volume comes from Sybil wash rings (Sirolly et al. 2025,
-     Columbia Wash-Trading Study) and raw `matchOrders()` logs double-count volume by `2x` via
+   - Across 1.72M Polymarket accounts, only `3.14%` form the informed minority driving price discovery
+     (Gómez-Cram, Guo, Jensen & Kung 2026, `SSRN 6617059`; see also Nechepurenko 2026,
+     `arXiv:2605.00459` on 12,708 markets for deadline-resolved information leakage), while `~25%`
+     of historical share volume comes from Sybil wash rings (Sirolly et al. 2025, Columbia
+     Wash-Trading Study) and raw `matchOrders()` logs double-count volume by `2x` via
      exchange-targeted summary `OrderFilled` events (Paradigm 2025).
    - Implements: (a) V2 `OrderFilled` summary-event deduplication, (b) the Columbia iterative
      Friedkin-Johnsen network wash-propensity matrix solver `x^{(k)} = 0.5 * (x^{(0)} + B x^{(k-1)})`,
@@ -35,25 +37,25 @@ LITERATURE & EMPIRICAL FOUNDATIONS
 
 3. **Cross-Asset Futures/Options/Sportsbook Basis & Combinatorial Arb (`CrossAssetBasisEngine`)**:
    - **CME FedWatch (`ZQ` 30-Day Fed Funds Futures)**: Extracts day-weighted implied FOMC rate
-     jumps `dEFFR` and characteristic-mantissa discrete 25bp probabilities (CME Methodology;
-     BMLL Sept 2026 L2 lead-lag study showing `ZQ` leads Kalshi `KXFED` by `0.6s-8.1s` on CPI).
+     jumps `dEFFR` and characteristic-mantissa discrete 25bp probabilities (CME FedWatch
+     Methodology) as a faster macro lead-lag anchor for Kalshi `KXFED` rate pricing.
    - **Breeden-Litzenberger Skew-Adjusted Digital Call (`-dC/dK`)**: Prices `"BTC > K"` or
      Kalshi `KXINX` S&P 500 brackets from Deribit / Cboe `SPXW` options including the critical
-     vega-skew correction `-Vega_BS * (d_sigma / dK)` (which shifts ATM digitals up to 24%!).
+     vega-skew correction `-Vega_BS * (d_sigma / dK)` (which materially shifts ATM digitals under steep skew).
    - **Power & Shin (1993) Sharp-Book Devigging**: Strips asymmetric favorite-longshot vig from
      Pinnacle / Circa decimal odds via exact bisection on `sum(pi_i^kappa) = 1` and Shin's
      insider-share fixed point `z` (Clarke, Kovalchik & Ingram 2017; `kachence/polymm`).
    - **NegRisk Multi-Outcome Rebalancing**: Evaluates both long `YES` Dutch books (`sum(ask_i) < 1`)
      and `NegRiskAdapter.convertPositions` `NO`-bundle conversions (`(m - 1)*(1 - f_conv)`),
-     which accounted for `$28.4M` of `$39.6M` realized Polymarket arbitrage in Saguillo et al. (2025).
+     a core market-rebalancing mechanism in Saguillo et al. (2025, `arXiv:2508.03474`, `~$40M` total Polymarket arbitrage).
 
 4. **Calibrated Domain Forecasting & Fee-Aware Multi-Bet Kelly (`ForecastAndKellyEngine`)**:
    - **Sports**: BartTorvik `Barthag` (`AdjOE^11.5 / (AdjOE^11.5 + AdjDE^11.5)`) + Bill James
      `Log5` pre-game win probability + Stern (1994) live Brownian score-lead updater.
    - **Weather**: Gneiting et al. (2005) `EMOS+` Gaussian bracket integrator with `+-0.5°F`
      NWS integer rounding continuity correction.
-   - **Calibration**: Satopaa-Baron-Tetlock log-odds extremizing & Hierarchical Platt scaling
-     `sigmoid(a * logit(p) + b)` (Murphy 2026 Sequential Bayesian Linguistic Forecaster).
+   - **Calibration**: Satopää-Baron-Tetlock (2014) log-odds extremizing & Hierarchical Platt scaling
+     `sigmoid(a * logit(p) + b)` (Murphy 2026, `arXiv:2604.18576`, *Agentic Forecasting with Structured Linguistic Beliefs*).
    - **Sizing**: Exact quadratic-fee binary Kelly (`|p - P| <= c * P(1-P) -> 0` dead-zone),
      Baker-McHale (2013) estimation-variance shrinkage `kappa_BM`, and Kelly (1956) exact
      water-filling algorithm across mutually exclusive outcome brackets.
@@ -63,7 +65,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+
+from .fastcore_bridge import (
+    _interp_pava_knots,
+    _stable_sigmoid,
+    fast_platt_pava_calibrate_and_murphy,
+)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -72,8 +80,12 @@ from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 
 def clamp_prob(p: float, eps: float = 1e-6) -> float:
-    """Clamps probability strictly inside `(eps, 1 - eps)` to prevent `log(0)` singularities."""
-    return max(eps, min(1.0 - eps, float(p)))
+    """Clamps probability strictly inside `(eps, 1 - eps)` to prevent `log(0)` singularities; rejects `NaN`/`Inf`."""
+    pf = float(p)
+    ef = float(eps)
+    if not math.isfinite(pf) or not math.isfinite(ef) or not (0.0 < ef < 0.5):
+        raise ValueError(f"clamp_prob requires finite p and eps in (0, 0.5); got p={p!r}, eps={eps!r}")
+    return max(ef, min(1.0 - ef, pf))
 
 
 def logit(p: float) -> float:
@@ -130,7 +142,7 @@ class BinaryMakerQuote:
 class LogitAvellanedaStoikovMaker:
     """
     Logit-space Avellaneda-Stoikov market maker with `DR-AS` structural variance and
-    Polymarket quadratic liquidity-reward optimization (Dalen 2026; Xi et al. 2026).
+    Polymarket quadratic liquidity-reward optimization (Dalen 2025; Xi et al. 2026).
     """
 
     @staticmethod
@@ -147,7 +159,7 @@ class LogitAvellanedaStoikovMaker:
 
         Combines Wright-Fisher deadline resolution variance (`p(1-p)/tau`) with square-root
         trade-count scaling of binary Glosten-Milgrom adverse selection (`s_t^2 / 4`).
-        Empirically beats GARCH(1,1) by 34% across 880,719 Kalshi contract-hours.
+        Empirically outperforms baseline ARCH/GARCH volatility benchmarks on Kalshi panels (Xi et al. 2026).
         """
         p = clamp_prob(mid_prob, 1e-4)
         tau = max(0.05, float(hours_to_resolution))
@@ -174,12 +186,12 @@ class LogitAvellanedaStoikovMaker:
             r_x = x_mid + optimism_lean - q * gamma * sigma_b^2 * tau
             2 * delta_x = gamma * sigma_b^2 * tau + (2 / k) * ln(1 + gamma / k)
 
-        Why logit space matters (Hacker News `ammario` / Dalen 2026):
+        Why logit space matters (Dalen 2025, `arXiv:2510.15205`):
           By Ito's lemma `dp = p(1 - p) dx`, probability variance relates to logit variance via
           `sigma_p^2 = [p(1 - p)]^2 * sigma_b^2`. Quoting in `x` automatically compresses dollar
           spreads near `1c` and `99c` while widening maximally at `50c` where binary gamma peaks.
           `optimism_tax_lean_logit < 0` optionally leans quotes against retail `YES` overbetting
-          documented by Bartlett & O'Hara (2026) on single-name contracts.
+          documented by Bartlett & O'Hara (2026, *Adverse Selection in Prediction Markets: Evidence from Kalshi*).
         """
         p = clamp_prob(mid_yes_cents / 100.0, 0.005)
         tau = max(0.05, float(hours_to_resolution))
@@ -409,12 +421,12 @@ class OnChainSmartMoneyScorer:
         prior_pseudocount_k: float = 5.0,
     ) -> float:
         """
-        Pre-registered 355k-Wallet Empirical-Bayes Shrinkage (`r/algotrading` 2026):
+        Empirical-Bayes Shrinkage Markout Scorer (model-calibrated prior):
             mu_hat = (n / (n + K)) * mean(markout_{1h -> 24h})
 
         Why we score `1h -> 24h` drift instead of `0 -> 24h` markout:
-          Nearly 90% (`+0.75c` of `+0.83c`) of top-decile 24h markout occurs inside `0 -> 1h`
-          (much of it in the first 2 seconds of leader self-impact before Polygon block finality!).
+          Most immediate post-trade markout (`0 -> 1h`) reflects transient leader self-impact and
+          fast arbitrage before a follower can clear Polygon block finality.
           Scoring strictly `1h -> 24h` continuation isolates slow-diffusing fundamental alpha
           that a follower can still capture net of slippage and quadratic taker fees.
         """
@@ -436,7 +448,7 @@ class OnChainSmartMoneyScorer:
         min_depth_multiple: float = 10.0,
     ) -> bool:
         """
-        Execution Gate for `OrderType.FAK` Copy Orders (`Poly Syncer` / `JRcomet` 2026):
+        Execution Gate for `OrderType.FAK` Copy Orders:
           1. Entry price drift `(ask - leader_price)` must not exceed `max_drift_cents`.
           2. L2 ask depth within cap must be `>= 10x` our copy size (avoids sweeping thin books).
           3. Shrunk `1h-24h` markout must strictly exceed `entry_drift + quadratic_taker_fee`.
@@ -471,7 +483,7 @@ class CrossAssetBasisEngine:
         days_on_or_after_meeting: int,
     ) -> Dict[int, float]:
         """
-        Exact CME FedWatch Methodology for a Single-Meeting FOMC Month (`BMLL 2026`):
+        Exact CME FedWatch Methodology for a Single-Meeting FOMC Month:
             EFFR_avg = 100 - F_t = (N / D) * EFFR_start + (M / D) * EFFR_end
             EFFR_end = 100 - F_{t+1}   (anchored by adjacent non-FOMC month `t+1`)
 
@@ -538,7 +550,7 @@ class CrossAssetBasisEngine:
     @staticmethod
     def devig_power(decimal_odds: Sequence[float], tol: float = 1e-10) -> List[float]:
         """
-        Power Devigging (`Vovk & Zhdanov 2009`; `Clarke, Kovalchik & Ingram 2017`):
+        Power Devigging (`Clarke, Kovalchik & Ingram 2017`, *Am. J. Sports Sci.* 5(6)):
             Solves sum_{i=1}^n (1 / o_i)^kappa = 1 for kappa >= 1 via bisection.
 
         Outperforms proportional/multiplicative devigging across sportsbooks (Pinnacle/Circa)
@@ -622,8 +634,8 @@ class CrossAssetBasisEngine:
              payout (provided `has_exhaustive_other_bucket` is True!).
           2. **Short Rebalance via NO-Bundle `convertPositions` (`sum(Ask_NO_i) < (n - 1)*100c`)**:
              Buy 1 NO share across all `n` outcomes -> converts immediately via `NegRiskAdapter`
-             into `(n - 1) * (1 - f_conv) * $1.00` USDC! (Accounted for `$17.31M` in realized
-             Polymarket profits in Saguillo et al. 2025.)
+             into `(n - 1) * (1 - f_conv) * $1.00` USDC (a primary intra-market rebalancing
+             mechanism documented in Saguillo et al. 2025, `arXiv:2508.03474`).
         """
         n = len(yes_asks_cents)
         if n < 2 or len(no_asks_cents) != n or not has_exhaustive_other_bucket:
@@ -714,7 +726,7 @@ class ForecastAndKellyEngine:
 
         Applies exact `+-0.5°F` continuity correction (`[L - 0.5, U + 0.5)`) for NWS Daily
         Climate Report (`CLI`) integer Fahrenheit rounding, correcting raw ensemble
-        underdispersion (which otherwise misstates 67% intervals as 31%!).
+        underdispersion via minimum-CRPS Gaussian calibration (Gneiting et al. 2005).
         """
         m = len(ensemble_members_f)
         if m == 0:
@@ -740,15 +752,77 @@ class ForecastAndKellyEngine:
         return max(0.0, min(1.0, cdf_hi - cdf_lo))
 
     @staticmethod
-    def extremize_platt(prob: float, slope_a: float = 1.45, intercept_b: float = 0.0) -> float:
+    def fit_platt_pava_calibrator(
+        train_probs: Sequence[float],
+        train_outcomes: Sequence[float],
+        eval_probs: Optional[Sequence[float]] = None,
+        eval_outcomes: Optional[Sequence[float]] = None,
+        eval_market_mids: Optional[Sequence[float]] = None,
+        weights: Optional[Sequence[float]] = None,
+        l2_reg: float = 0.05,
+        isotonic_blend: float = 0.35,
+        n_bins: int = 10,
+    ) -> Dict[str, Any]:
         """
-        Satopaa-Baron-Tetlock Log-Odds Extremizing / Hierarchical Platt Calibration:
-            p^* = sigmoid(a * logit(p) + b)
+        Fits Centered-Prior L2 Platt Scaling + Weighted PAVA Isotonic Blend + Epistemic Kelly
+        Standard Errors + Murphy (1973) Exact 3-Term Brier Decomposition via `mfams_fastcore v0.8.0`.
+        """
+        return fast_platt_pava_calibrate_and_murphy(
+            train_probs=train_probs,
+            train_outcomes=train_outcomes,
+            eval_probs=eval_probs,
+            eval_outcomes=eval_outcomes,
+            eval_market_mids=eval_market_mids,
+            weights=weights,
+            l2_reg=l2_reg,
+            isotonic_blend=isotonic_blend,
+            n_bins=n_bins,
+        )
 
-        Empirically, Le (2026, arXiv:2602.19520) estimates `a = 1.61` on Kalshi Politics and
-        `a = 1.45` on Polymarket Politics (crowd underconfidence), vs. `a = 0.69-0.84` on `<3h`
-        weather markets (crowd overreaction to single deterministic NWP runs!).
+    @staticmethod
+    def extremize_platt(
+        prob: float,
+        slope_a: float = 1.45,
+        intercept_b: float = 0.0,
+        calibrator: Optional[Mapping[str, Any]] = None,
+    ) -> float:
         """
+        Satopää-Baron-Tetlock (2014) Log-Odds Extremizing / Platt-PAVA Hybrid Calibration:
+            p^* = (1 - alpha_iso) * sigmoid(a * logit(p) + b) + alpha_iso * PAVA(p)
+
+        When `calibrator` (from `fit_platt_pava_calibrator`) is supplied, evaluates both its
+        fitted `(platt_slope_a, platt_intercept_b)` Platt curve and `(pava_knot_xs, pava_knot_ys)`
+        isotonic blend (`0.000000` parity with `calibrated_probs`); when `calibrator=None`
+        (default), preserves `(slope_a=1.45, intercept_b=0.0)` behavior 100%.
+        """
+        if calibrator is not None:
+            pf = float(prob)
+            if not math.isfinite(pf):
+                raise ValueError(f"extremize_platt requires finite prob; got {prob!r}")
+            eff_a = float(calibrator.get("platt_slope_a", slope_a))
+            eff_b = float(calibrator.get("platt_intercept_b", intercept_b))
+            raw_iso = float(calibrator.get("isotonic_blend", 0.0))
+            if not math.isfinite(eff_a) or not math.isfinite(eff_b) or not math.isfinite(raw_iso):
+                raise ValueError(
+                    "calibrator platt_slope_a, platt_intercept_b, and isotonic_blend must be finite"
+                )
+            pc = max(1e-4, min(1.0 - 1e-4, pf))
+            p_platt = _stable_sigmoid(eff_a * math.log(pc / (1.0 - pc)) + eff_b)
+            raw_kxs = calibrator.get("pava_knot_xs")
+            raw_kys = calibrator.get("pava_knot_ys")
+            alpha_iso = max(0.0, min(1.0, raw_iso))
+            if raw_kxs and raw_kys and alpha_iso > 0.0:
+                kxs = [float(x) for x in raw_kxs]
+                kys = [float(y) for y in raw_kys]
+                if len(kxs) != len(kys) or any(
+                    (not math.isfinite(x)) or (not math.isfinite(y)) for x, y in zip(kxs, kys)
+                ):
+                    raise ValueError("calibrator pava_knot_xs and pava_knot_ys must be equal-length finite lists")
+                p_iso = _interp_pava_knots(pf, kxs, kys)
+                p_cal = max(1e-4, min(1.0 - 1e-4, (1.0 - alpha_iso) * p_platt + alpha_iso * p_iso))
+            else:
+                p_cal = max(1e-4, min(1.0 - 1e-4, p_platt))
+            return round(p_cal, 6)
         return sigmoid(slope_a * logit(prob) + intercept_b)
 
     @staticmethod

@@ -8,27 +8,26 @@
 ║              ("Big Mover") price jumps across Kalshi & Polymarket:           ║
 ║                                                                              ║
 ║   1. `DualSpaceBinaryGreeks`                                                 ║
-║      Couples Dalen (2026) Belief-Space Logit Jump-Diffusion Greeks           ║
-║      (`Delta_x`, `Gamma_x`, `LogitTheta`, `BeliefVega`) with Underlying      ║
-║      Spot-Space Digital Greeks (`Delta_S`, `Gamma_S`, `Charm`, `Vanna`),     ║
-║      explaining both the `$0.40-$0.50` pin-risk/fee valley of death          ║
-║      (`SWISSTONY` -9.12% ROI) and quiet-period longshot bleed.               ║
+║      Couples Dalen (2025, arXiv:2510.15205) Belief-Space Logit Jump-Diffusion║
+║      Greeks (`Delta_x`, `Gamma_x`, `LogitTheta`, `BeliefVega`) with          ║
+║      Underlying Spot-Space Digital Greeks (`Delta_S`, `Gamma_S`, `Charm`,    ║
+║      `Vanna`), explaining the `$0.40-$0.50` pin-risk/fee valley and          ║
+║      quiet-period longshot bleed.                                            ║
 ║                                                                              ║
 ║   2. `BigMoverJumpClassifier`                                                ║
-║      Separates permanent informed cascades (`45.5%` SVAR PIR) from transient ║
-║      liquidity-vacuum overreactions (`54.5%`) and final-minute settlement    ║
-║      pushes using Glosten-Harris (`lambda_perm` vs. `lambda_trans`),         ║
-║      Supervised Signal Credibility (`PR`, `1 - TS`, Sybil-cleaned `HHI`),    ║
-║      and Salience x Illiquidity underreaction drift (`beta = 0.638`).        ║
-║      CRITICAL: Never uses Polymarket WS `change_side` (only 59.2% accurate   ║
-║      vs. Polygon `OrderFilled`, inverting naive Kyle `lambda` on 60% of      ║
-║      markets; Dubach et al. 2026).                                           ║
+║      Separates permanent informed cascades from transient liquidity-vacuum   ║
+║      overreactions and final-minute settlement pushes using Glosten-Harris   ║
+║      (`lambda_perm` vs. `lambda_trans`), model-calibrated Signal Credibility ║
+║      scoring (`PR`, `1 - TS`, Sybil-cleaned `HHI`), and salience/illiquidity ║
+║      underreaction heuristics. Avoids Polymarket WS `change_side` (use       ║
+║      on-chain `OrderFilled` where needed; Dubach (2026, arXiv:2604.24366) /  ║
+║      Paradigm (2025)).                                                       ║
 ║                                                                              ║
 ║   3. `LadderLagMonotonicityScanner`                                          ║
 ║      Detects fee-adjusted Layer-3 `Above K` threshold monotonicity           ║
-║      inversions (`b_tilde(K_high) > a_tilde(K_low)`, 30.8s median Polymarket ║
-║      window) and post-shock OTM upper-tail volatility lag while penalizing   ║
-║      non-atomic legging delay (`22.1%` 1s legging-loss guard; Shi & Zhai).   ║
+║      inversions (`b_tilde(K_high) > a_tilde(K_low)`) and post-shock OTM      ║
+║      upper-tail volatility lag while penalizing non-atomic legging delay     ║
+║      via a model-calibrated Poisson leg-failure guard.                       ║
 ║                                                                              ║
 ║   4. `TwapPartialSumLockInEngine`                                            ║
 ║      Exact Brownian-bridge conditional settlement pricer during the final    ║
@@ -37,19 +36,17 @@
 ║      wicks once `k >= 38..50` samples mathematically lock in the mean.       ║
 ║                                                                              ║
 ║   5. `BondCarryWipeoutAnalyzer`                                              ║
-║      Evaluates `92c-99.5c` "Bond Harvesting" net of Gebele & Matthes (2026)  ║
-║      Annualized Settlement Wedge `ASW(tau)`, Becker (2026) `64 pp` YES/NO    ║
-║      Optimism Tax, and Poly Syncer (2026) UMA dispute lockup/wipeout hazard  ║
-║      (`4.8%` Geopolitics vs. `0.15%` telemetry), solving the exact optimal   ║
-║      pre-settlement recycle price `p_exit^*` (`RN1` / `LIL222` rule).        ║
+║      Evaluates `92c-99.5c` "Bond Harvesting" net of Annualized Settlement    ║
+║      Wedge `ASW(tau)` (Gebele & Matthes 2026), Jon Becker (2026, *The         ║
+║      Microstructure of Wealth Transfer in Prediction Markets*) YES/NO         ║
+║      Optimism Tax heuristics, and UMA dispute lockup/wipeout hazard,         ║
+║      solving the optimal pre-settlement recycle price `p_exit^*`.            ║
 ║                                                                              ║
 ║   6. `TailConvexityResaleOptimizer`                                          ║
-║      Proves via Doob optional stopping + discrete tick quantization why      ║
-║      holding `1c-10c` longshots to expiry loses `-53.30%` (Cardozo &         ║
-║      Rivero-Wildemauwe 2026), whereas maker-posted pre-catalyst gamma resale ║
-║      (`+9.24%` matched pairs), `LIL222` `$0.01 -> $0.02` penny-floor making  ║
-║      (`1.57%` maker true WR; Becker 2026), and `T-1h..T-12h` weather `NO`    ║
-║      bust-day tails (`+50.71%` OOS; Qiu & Qiu 2026) achieve positive EV.     ║
+║      Reconciles Doob optional stopping + discrete tick quantization with     ║
+║      model-calibrated Platt calibration (`DOMAIN_PLATT_SLOPES`) to contrast  ║
+║      longshot hold-to-expiry bleed vs. maker-posted pre-catalyst gamma       ║
+║      resale and weather `NO` bust-day tail opportunities.                    ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
@@ -92,7 +89,7 @@ def _sigmoid(x: float) -> float:
 @dataclass(frozen=True)
 class BeliefLogitGreeks:
     """
-    Intrinsic belief-space sensitivities under Dalen (2026) Risk-Neutral Logit
+    Intrinsic belief-space sensitivities under Dalen (2025, arXiv:2510.15205) Risk-Neutral Logit
     Jump-Diffusion (`https://arxiv.org/html/2510.15205v2`):
         dx_t = mu_Q(t, x_t) dt + sigma_b dW_t + int z N_tilde(dt, dz)
         p_t  = S(x_t) = 1 / (1 + e^{-x_t})
@@ -245,6 +242,11 @@ class BigMoverClassification:
 
 
 class BigMoverJumpClassifier:
+    # Model-calibrated heuristic constants (prior defaults, not raw exchange constants):
+    _HEURISTIC_GH_PERM_PRIOR = 0.455
+    _HEURISTIC_PUSH_FLOW_MULTIPLE = 16.11
+    _HEURISTIC_PUSH_REVERT_COEFF = -0.255
+
     @staticmethod
     def glosten_harris_perm_ratio(
         prob_path: Sequence[float],
@@ -252,7 +254,7 @@ class BigMoverJumpClassifier:
     ) -> float:
         n = min(len(prob_path) - 1, len(signed_flows))
         if n < 3:
-            return 0.455
+            return 0.455  # Model-calibrated fallback prior when sample path < 3 steps
 
         dx = [_logit(prob_path[i + 1]) - _logit(prob_path[i]) for i in range(n)]
         q_lvl = list(signed_flows[:n])
@@ -266,12 +268,12 @@ class BigMoverJumpClassifier:
 
         det = s11 * s22 - s12 * s12
         if abs(det) <= 1e-12:
-            return 0.455
+            return 0.455  # Model-calibrated fallback prior for singular covariance matrix
         lam_perm = max(0.0, (s22 * y1 - s12 * y2) / det)
         lam_trans = max(0.0, (-s12 * y1 + s11 * y2) / det)
         denom = lam_perm + lam_trans
         if denom <= 1e-12:
-            return 0.455
+            return 0.455  # Model-calibrated fallback prior when flow impact is near zero
         return lam_perm / denom
 
     @classmethod
@@ -282,9 +284,10 @@ class BigMoverJumpClassifier:
         p0, p_end = obs.prob_path[0], obs.prob_path[-1]
         raw_jump = p_end - p0
 
+        # Heuristic final-30s manipulation push gate (16.11 = calibrated flow-surge threshold)
         if (
             obs.seconds_to_settlement <= 30.0
-            and obs.final_bin_flow_multiple >= 16.11
+            and obs.final_bin_flow_multiple >= cls._HEURISTIC_PUSH_FLOW_MULTIPLE
             and obs.resting_depth_ratio_vs_baseline <= 0.50
             and obs.underlying_spot_depth_ratio >= 1.0
         ):
@@ -295,11 +298,11 @@ class BigMoverJumpClassifier:
                 sybil_cleaned_hhi=sum(s * s for s in obs.sybil_cleaned_wallet_shares),
                 glosten_harris_perm_share=0.0,
                 supervised_credibility_prob=0.02,
-                expected_15m_continuation_cents=-0.255 * raw_jump * 100.0,
+                expected_15m_continuation_cents=cls._HEURISTIC_PUSH_REVERT_COEFF * raw_jump * 100.0,
                 recommended_action=(
                     "PULL NTM MAKER QUOTES IMMEDIATELY; do NOT hold 90c-99c naked "
-                    "into 5m spot close (34.2% flip rate); only fade if 60s TWAP/BRTI "
-                    "partial sum mathematically locks in settlement."
+                    "into short-tenor spot close (elevated flip hazard); only fade if "
+                    "60s TWAP/BRTI partial sum mathematically locks in settlement."
                 ),
             )
 
@@ -316,17 +319,19 @@ class BigMoverJumpClassifier:
 
         gh_perm = cls.glosten_harris_perm_ratio(obs.prob_path, obs.signed_flows)
 
+        # Model-calibrated heuristic logistic weights for Signal Credibility Index (SCI)
         sci_logit = (
             -5.60
             + 6.29 * pr
             + 3.99 * (1.0 - ts)
             - 4.84 * (1.0 - hhi)
-            + 2.40 * (gh_perm - 0.455)
+            + 2.40 * (gh_perm - cls._HEURISTIC_GH_PERM_PRIOR)
             + (1.10 if obs.has_verified_primary_catalyst else 0.0)
         )
         cred_prob = _sigmoid(sci_logit)
 
         if cred_prob >= 0.60:
+            # Model-calibrated underreaction beta & 15m drift projection heuristics (0.54 / 0.638 / 0.484)
             beta_impact = 0.54 if obs.resting_depth_ratio_vs_baseline < 0.70 else 0.638
             implied_gap = raw_jump * ((1.0 - beta_impact) / beta_impact)
             drift_15m_cents = 0.484 * implied_gap * 100.0
@@ -341,10 +346,11 @@ class BigMoverJumpClassifier:
                 recommended_action=(
                     "JOIN CONTINUATION VIA PASSIVE BID SKEWING (never cross wide taker "
                     "spreads on the headline contract) AND immediately scan Layer-3 "
-                    "`Above K` adjacent strikes for 30.8s lagging monotonicity arbs."
+                    "`Above K` adjacent strikes for lagging monotonicity arbs."
                 ),
             )
 
+        # Model-calibrated mean-reversion fraction heuristic (0.545 baseline + 0.275 * uncredibility)
         reversion_frac = 0.545 + 0.275 * (1.0 - cred_prob)
         rev_15m_cents = -reversion_frac * raw_jump * 100.0
         return BigMoverClassification(
@@ -399,6 +405,7 @@ class LadderLagMonotonicityScanner:
     ) -> List[MonotonicityViolationSignal]:
         ordered = sorted(quotes, key=lambda q: q.strike)
         signals: List[MonotonicityViolationSignal] = []
+        # Model-calibrated Poisson legging-hazard rate (0.25/sec prior)
         p_leg_fail = 1.0 - math.exp(-0.25 * max(0.0, execution_delay_sec))
 
         for i in range(len(ordered)):
@@ -529,6 +536,7 @@ class BondCarryWipeoutAnalyzer:
         side_up = side.upper()
         if fundamental_loss_prob is None:
             tail = 1.0 - p
+            # Model-calibrated NO vs YES asymmetry multipliers (0.68 / 1.12 heuristic optimism tax priors)
             fundamental_loss_prob = 0.68 * tail if side_up == "NO" else 1.12 * tail
 
         entry_fee = 0.0 if is_maker_entry else fee_coeff * p * (1.0 - p)
@@ -536,10 +544,12 @@ class BondCarryWipeoutAnalyzer:
 
         p_win_settle = max(0.0, (1.0 - fundamental_loss_prob) * (1.0 - non_fundamental_wipeout_prob))
         ev_settle = p_win_settle * 1.0 - cost
+        # 0.03d baseline settlement lag + dispute probability * dispute delay
         eff_lock_settle = max(0.05, days_to_event_close + 0.03 + dispute_prob * dispute_delay_days)
         apy_settle = (ev_settle / cost) * (365.0 / eff_lock_settle)
         asw = (1.0 / p) ** (365.0 / max(0.1, days_to_event_close)) - 1.0
 
+        # Heuristic pre-dispute recycle haircut & survival priors (0.35 / 0.002 / 0.008 / 0.996 / 0.85 / 0.02)
         exit_haircut = min(0.008, 0.35 * (1.0 - p) + 0.002)
         p_exit = min(0.996, 1.0 - exit_haircut)
         p_survive_to_recycle = max(0.0, 1.0 - 0.85 * fundamental_loss_prob)
@@ -591,22 +601,21 @@ class LongshotArchetypeEvaluation:
 
 class TailConvexityResaleOptimizer:
     """
-    Reconciles Doob's Optional Stopping Theorem with empirical longshot returns:
+    Reconciles Doob's Optional Stopping Theorem with longshot resale & calibration dynamics:
       - On a continuous frictionless martingale `p_t`, NO stopping rule `tau <= T`
         can create positive EV from zero-edge entry (`E[p_tau] = p_0`).
-      - Why then do Cardozo & Rivero-Wildemauwe (2026) find `+9.24%` on matched
-        Polymarket longshot resales (vs. `-53.30%` held to expiry), Becker (2026)
-        find `+57%` (`1.57%` WR) for Kalshi `1c` makers vs. `-57%` (`0.43%` WR)
-        for `1c` takers, and `LIL222` earn `+56.22%` lifting/posting `$0.01 -> $0.02`?
+      - Two structural mechanisms explain why passive maker longshot resale and weather
+        NO tails can diverge from naive hold-to-expiry longshot bleed (Cardozo &
+        Rivero-Wildemauwe 2026; Jon Becker 2026, *The Microstructure of Wealth Transfer in Prediction Markets*):
         1. **Discrete Tick-Floor & Bid-Ask Wedge (`Delta_tick`)**: On a `$0.01` grid,
-           forced sellers with fair value `p_mid in [1.3c, 1.8c]` hit `$0.01` bids
-           (Becker's `1.57c` conditional maker fair value vs. `0.43c` taker ask), and
-           `2c-10c` passive bids buy below mid `p_mid = p_bid + 0.35c`.
-        2. **Escaping Terminal FLB Collapse (`b(T-30d) = 1.73 -> b(T-0) = 1.0`)**:
-           Exiting into retail pre-catalyst variance BEFORE terminal resolution avoids
-           absorbing the full `-53.30%` terminal FLB convergence!
+           passive `$0.01` bids capture conditional maker fair value above the `1c`
+           quote floor, while `2c-10c` passive bids enter below mid (`p_mid = p_bid + offset`).
+        2. **Escaping Terminal FLB Convergence**: Exiting into pre-catalyst variance
+           before full terminal Favorite-Longshot Bias convergence avoids absorbing
+           the entire terminal calibration drag (`DOMAIN_PLATT_SLOPES` heuristic priors).
     """
 
+    # Model-calibrated heuristic Platt calibration slopes per domain (prior parameters)
     DOMAIN_PLATT_SLOPES = {
         "POLITICS_LONG": 1.73,
         "FINANCE_FOMC_TAIL": 1.42,
@@ -629,8 +638,8 @@ class TailConvexityResaleOptimizer:
         p0 = _clamp_prob(entry_price_prob, 1e-4)
         b_slope = cls.DOMAIN_PLATT_SLOPES.get(domain, 1.32)
 
-        # Discrete tick-floor & maker half-spread conditional fair-value adjustment
-        # Calibrated directly to Becker (2026): 1c maker conditional p_mid = 1.57c vs 1c taker = 0.43c
+        # Model-calibrated discrete tick-floor & maker half-spread conditional fair-value priors
+        # (0.0057 at penny floor, 0.0035 elsewhere; -0.38 multi-bracket logit drag heuristic)
         if is_maker_entry:
             p_mid_entry = p0 + (0.0057 if p0 <= 0.015 else 0.0035)
         else:
@@ -649,7 +658,7 @@ class TailConvexityResaleOptimizer:
         xb = _logit(p_target)
         d = max(1e-6, xb - x_start)
         sig = max(1e-4, logit_vol_over_window)
-        # During the pre-catalyst window, only ~35% of terminal FLB collapse has occurred
+        # Heuristic pre-catalyst drift share prior (0.35 of terminal FLB collapse)
         mu_eff = -0.5 * (1.0 - 2.0 * p_mid_entry) * (sig ** 2) + 0.35 * (_logit(p_true) - x_start)
 
         z1 = (-d + mu_eff) / sig

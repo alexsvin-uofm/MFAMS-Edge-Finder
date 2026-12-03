@@ -1,4 +1,5 @@
 .venv/
+.pytest_cache/
 __pycache__/
 *.py[cod]
 data/
@@ -8,6 +9,16 @@ data/
 *.db-wal
 *.db-shm
 .env
+.env.*
+!.env.example
+keys/
 *.pem
 *.key
+*.p8
+*.pkcs8
+*.der
+*.pfx
+*.p12
+rust_fastcore/target/
+*.whl
 .DS_Store

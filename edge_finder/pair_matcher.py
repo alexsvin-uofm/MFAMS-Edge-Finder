@@ -93,13 +93,15 @@ _ICAO_STATION_RE = re.compile(r"\b(K[A-Z]{3})\b")
 
 
 def _default_http_get_json(url: str, headers: Optional[Dict[str, str]] = None) -> object:
-    """Zero-dependency HTTPS JSON fetcher with explicit User-Agent and 20s timeout."""
-    req_headers = {"User-Agent": "MFAMS-Edge-Finder/1.0", "Accept": "application/json"}
+    """Hardened TLS 1.2+ zero-redirect HTTPS JSON fetcher with 8 MiB response ceiling."""
+    from .security_guard import open_hardened_https
+
+    req_headers = {"User-Agent": "MFAMS-Edge-Finder/3.2", "Accept": "application/json"}
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, headers=req_headers)
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    _, raw_bytes = open_hardened_https(req, timeout_sec=20.0, max_bytes=8_388_608)
+    return json.loads(raw_bytes.decode("utf-8"))
 
 
 def _clean_token_key(raw: str) -> str:
