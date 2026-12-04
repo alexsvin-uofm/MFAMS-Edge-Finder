@@ -39,6 +39,7 @@ from .crypto_futures_equities import BankrollTierComparisonEngine, Btc15mExactKe
 from .discord_notifier import AlertSeverity, DiscordAlertNotifier
 from .equities_spillover import CrossDeskTailHedgeSolver, build_default_equities_snapshot
 from .fastcore_bridge import benchmark_fastcore
+from .fast_track_wealth import build_default_fast_track_snapshot
 from .kalshi_executor import PromotionStageController
 from .kalshi_macro_sports_niches import build_default_kalshi_niches_snapshot
 from .kalshi_zero_fee_altdata import build_default_altdata_niches_snapshot
@@ -304,6 +305,9 @@ def create_cockpit_app(
     )
     cached_default_altdata_niches: Dict[str, Any] = _to_json_safe(
         build_default_altdata_niches_snapshot(100.0)
+    )
+    cached_default_fast_track: Dict[str, Any] = _to_json_safe(
+        build_default_fast_track_snapshot(1_500.0, 20.0, True, True, False)
     )
     ui_discord_notifier = DiscordAlertNotifier()
     app.state.ui_discord_notifier = ui_discord_notifier
@@ -866,6 +870,39 @@ def create_cockpit_app(
         if safe_bankroll == 100.0:
             return JSONResponse(cached_default_altdata_niches)
         return JSONResponse(_to_json_safe(build_default_altdata_niches_snapshot(bankroll_usd=safe_bankroll)))
+
+    @app.get("/api/fast-track")
+    async def get_fast_track(
+        bankroll_usd: Optional[float] = None,
+        hours_per_week: Optional[float] = None,
+        michigan_resident: bool = True,
+        include_prop_evals: bool = True,
+        kiddie_tax: bool = False,
+    ) -> JSONResponse:
+        """Evaluates 4-stage Fast-Track Multi-Stage Wealth blueprint, 2026 OBBBA/Kiddie tax & Sim-Prop HJB."""
+        safe_bankroll = _clamp_range(bankroll_usd, 1_500.0, 50.0, 1_000_000.0)
+        safe_hours = _clamp_range(hours_per_week, 20.0, 2.0, 100.0)
+        safe_mi = bool(michigan_resident)
+        safe_prop = bool(include_prop_evals)
+        safe_kiddie = bool(kiddie_tax)
+        if (safe_bankroll, safe_hours, safe_mi, safe_prop, safe_kiddie) == (
+            1_500.0,
+            20.0,
+            True,
+            True,
+            False,
+        ):
+            return JSONResponse(cached_default_fast_track)
+        async with compute_sem:
+            raw_ft = await asyncio.to_thread(
+                build_default_fast_track_snapshot,
+                starting_bankroll_usd=safe_bankroll,
+                hours_per_week=safe_hours,
+                michigan_resident=safe_mi,
+                include_prop_evals=safe_prop,
+                is_under_24_dependent_student=safe_kiddie,
+            )
+        return JSONResponse(_to_json_safe(raw_ft))
 
     @app.get("/api/fastcore-bench")
     async def get_fastcore_bench(iterations: Optional[float] = None) -> JSONResponse:

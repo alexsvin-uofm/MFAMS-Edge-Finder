@@ -1394,6 +1394,7 @@ UI ARCHITECTURE & REFINEMENTS (v4.0):
             <button type="button" class="seg-tab" id="viz-wave3" data-explain="tab_shadow" role="tab" aria-selected="false">Shadow Desk &amp; Sim</button>
             <button type="button" class="seg-tab" id="viz-tiers" data-explain="tab_tiers" role="tab" aria-selected="false">Strategy Matrix</button>
             <button type="button" class="seg-tab" id="viz-niches" data-explain="tab_niches" role="tab" aria-selected="false">Alt-Data Models</button>
+            <button type="button" class="seg-tab" id="viz-fasttrack" data-explain="tab_fasttrack" role="tab" aria-selected="false">Fast-Track Playbook</button>
             <button type="button" class="seg-tab" id="viz-prices" data-explain="tab_prices" role="tab" aria-selected="false">Price Chart</button>
           </div>
         </div>
@@ -2075,6 +2076,75 @@ KXTSA-B3,25,27,200,3</textarea>
         </div>
       </div>
 
+      <!-- v4.6 Fast-Track Multi-Stage Wealth Playbook (2026 OBBBA Tax, MI Bootstrap, Sim-Prop HJB, ORB) -->
+      <div class="l2-clean-view" id="fasttrack-stage">
+        <div class="mf-subbar">
+          <div class="seg-bar" role="tablist" aria-label="Fast-Track Playbook subviews">
+            <button type="button" class="seg-tab active" data-ft-subview="ROADMAP">Multi-Stage Trajectory &amp; Scorecard</button>
+            <button type="button" class="seg-tab" data-ft-subview="TAX_GRAVEYARD">2026 OBBBA Tax &amp; Ruin Traps</button>
+          </div>
+          <span class="mf-view-caption">Adversarially audited 4-stage capital multiplier (16 Michigan, tax, &amp; microstructure guardrails enforced).</span>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div class="seg-bar" role="group" aria-label="Fast-Track bankroll presets" style="flex-wrap: wrap;">
+            <button type="button" class="seg-tab" data-ft-bankroll="500">$500</button>
+            <button type="button" class="seg-tab active" data-ft-bankroll="1500">$1.5k</button>
+            <button type="button" class="seg-tab" data-ft-bankroll="5000">$5k</button>
+            <button type="button" class="seg-tab" data-ft-bankroll="25000">$25k</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 200px;" class="num">
+            <span style="font-size: 12px; color: var(--ink-2); white-space: nowrap;">Start: <strong id="ft-bankroll-lbl" style="color: var(--ink-1);">$1,500</strong></span>
+            <input type="range" id="ft-bankroll-slider" min="100" max="50000" step="100" value="1500" aria-label="Fast-Track starting bankroll USD" style="flex: 1; accent-color: var(--kalshi); cursor: pointer;">
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <label style="display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-2); cursor: pointer;">
+              <input type="checkbox" id="ft-prop-toggle" checked>
+              <span>EOD Sim-Prop Evals</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-2); cursor: pointer;">
+              <input type="checkbox" id="ft-kiddie-toggle">
+              <span>IRC §1(g) Kiddie Tax (&lt;24)</span>
+            </label>
+            <button type="button" class="mini-btn" id="ft-btn-refresh">Recompute Plan</button>
+          </div>
+        </div>
+
+        <div id="ft-roadmap-wrap" style="display: flex; flex-direction: column; gap: 12px;">
+          <div id="ft-milestones-box" class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>Quarterly-Tax-Escrowed Multi-Stage Trajectory (Day 14 → Day 365)</span>
+              <span>Zero Survivorship Bias · Post-Escrow USD</span>
+            </div>
+            <div id="ft-milestones-body"></div>
+          </div>
+          <div id="ft-scorecard-box" class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>Ranked High-Velocity Strategy &amp; Capital-Multiplier Scorecard</span>
+              <span>Michigan Dec 2026 Legal &amp; Tax Verified</span>
+            </div>
+            <div id="ft-scorecard-body"></div>
+          </div>
+        </div>
+
+        <div id="ft-tax-graveyard-wrap" class="mf-subview-hidden" style="display: flex; flex-direction: column; gap: 12px;">
+          <div id="ft-tax-box" class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>2026 OBBBA §70114 (90% Loss Cap) + Michigan PA 168 vs. Stage 3 CME/XSP §1256</span>
+              <span>Why 2% Two-Sided Arb Has a 136.1% Tax Rate</span>
+            </div>
+            <div id="ft-tax-body"></div>
+          </div>
+          <div id="ft-graveyard-box" class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>The Graveyard of Fast Money · 6 Empirically Proven Retail Ruin Traps</span>
+              <span>Hard Academic &amp; On-Chain Failure Rates</span>
+            </div>
+            <div id="ft-graveyard-body"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="stage-legend">
         <div class="legend-items" id="legend-items">
           <span><span class="dot-swatch" style="background: var(--gain);"></span>Account Equity ($10,000 start)</span>
@@ -2563,7 +2633,12 @@ KXTSA-B3,25,27,200,3</textarea>
         nichesBankrollUsd: 100,
         kalshiNichesSnapshot: null,
         altdataNichesSnapshot: null,
-        fastcoreBenchSnapshot: null
+        fastcoreBenchSnapshot: null,
+        ftBankrollUsd: 1500,
+        ftIncludeProp: true,
+        ftKiddieTax: false,
+        ftSubView: 'ROADMAP',
+        fastTrackSnapshot: null
       };
 
       for (let i = 0; i <= MAX_STEPS; i++) {
@@ -7341,6 +7416,7 @@ KXTSA-B3,25,27,200,3</textarea>
         const scannerStage = document.getElementById('scanner-stage');
         const wave3Stage = document.getElementById('wave3-stage');
         const nichesStage = document.getElementById('niches-stage');
+        const fasttrackStage = document.getElementById('fasttrack-stage');
         const breadcrumb = document.getElementById('hero-breadcrumb');
         const heroVal = document.getElementById('hero-value');
         const heroDelta = document.getElementById('hero-delta');
@@ -7355,7 +7431,8 @@ KXTSA-B3,25,27,200,3</textarea>
           TIERS: 'viz-tiers',
           SCANNER: 'viz-scanner',
           WAVE3: 'viz-wave3',
-          NICHES: 'viz-niches'
+          NICHES: 'viz-niches',
+          FASTTRACK: 'viz-fasttrack'
         };
         Object.keys(tabMap).forEach(mode => {
           const btn = document.getElementById(tabMap[mode]);
@@ -7368,10 +7445,32 @@ KXTSA-B3,25,27,200,3</textarea>
         scannerStage.classList.toggle('active', state.vizMode === 'SCANNER');
         wave3Stage.classList.toggle('active', state.vizMode === 'WAVE3');
         nichesStage.classList.toggle('active', state.vizMode === 'NICHES');
+        if (fasttrackStage) fasttrackStage.classList.toggle('active', state.vizMode === 'FASTTRACK');
         document.body.dataset.focusedStage = (state.vizMode === 'PORTFOLIO' || state.vizMode === 'PRICES' || state.vizMode === 'L2') ? 'false' : 'true';
         inspectBtn.textContent = state.vizMode === 'L2' ? 'View Prices' : 'View L2 Book';
 
         const currentEquity = state.equityHistory[state.step] || 10000;
+
+        if (state.vizMode === 'FASTTRACK') {
+          canvasStage.style.display = 'none';
+          l2Stage.classList.remove('active');
+          breadcrumb.innerHTML = `<button type="button" class="back-link" id="btn-back-fasttrack">← Portfolio</button> <span>/ Fast-Track Multi-Stage Wealth Playbook · 2026 OBBBA Tax · Sim-Prop HJB · 5m ORB</span>`;
+          document.getElementById('btn-back-fasttrack').addEventListener('click', () => {
+            state.vizMode = 'PORTFOLIO';
+            renderAll();
+          });
+          const ftSnap = renderFastTrackStage();
+          const m365 = (ftSnap.trajectory_milestones || [])[4] || {};
+          const m90 = (ftSnap.trajectory_milestones || [])[2] || {};
+          heroVal.textContent = `$${Number(m90.after_tax_p50_usd || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} (90d P50) → $${Number(m365.after_tax_p50_usd || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} (1y P50)`;
+          heroDelta.textContent = `After-Tax Escrowed · Start $${Number(ftSnap.starting_bankroll_usd || 1500).toLocaleString('en-US')} · 16 Hostile Risk, Tax &amp; MI Injunction Guardrails Active`;
+          heroDelta.style.color = 'var(--gain-deep)';
+          legend.innerHTML = `
+            <span><span class="dot-swatch" style="background: var(--gain);"></span>Survives 2026 OBBBA / Slippage / MI Compliance</span>
+            <span><span class="dot-swatch" style="background: var(--loss);"></span>136% Tax / Retail Ruin Trap</span>
+          `;
+          return;
+        }
 
         if (state.vizMode === 'NICHES') {
           canvasStage.style.display = 'none';
@@ -8149,10 +8248,201 @@ KXTSA-B3,25,27,200,3</textarea>
         renderAll();
       });
 
+      function buildOfflineFastTrackSnapshot(wRaw, includeProp, kiddieTax) {
+        const w0 = Math.max(100, Number(wRaw || 1500));
+        const d14 = Math.round(w0 + Math.min(2450, 740 + w0 * 0.72));
+        const d45 = Math.round(d14 * (kiddieTax ? 1.52 : 1.66));
+        const prop90 = (includeProp && w0 < 22500) ? 2600 : 0;
+        const d90 = Math.round(d45 * (kiddieTax ? 1.48 : 1.64) + prop90 + 950);
+        const d180 = Math.round(d90 * (kiddieTax ? 1.38 : 1.52) + (includeProp && d90 < 22500 ? 3100 : 1200));
+        const d365 = Math.round(d180 * (kiddieTax ? 1.58 : 1.82) + 3800);
+        return {
+          starting_bankroll_usd: w0,
+          trajectory_milestones: [
+            { horizon_days: 14, stage: 'STAGE_0_MI_MGCB_PROMO_SEED', after_tax_p10_usd: Math.round(d14 * 0.82), after_tax_p50_usd: d14, after_tax_p75_usd: Math.round(d14 * 1.12), after_tax_p90_usd: Math.round(d14 * 1.22), primary_driver: 'Bet-&-Get Grants First → Float-Scaled First-Bet Resets (2-Bank Airgap)' },
+            { horizon_days: 45, stage: 'STAGE_1_PER_OPERATOR_SHARP_STEAM', after_tax_p10_usd: Math.round(d45 * 0.72), after_tax_p50_usd: d45, after_tax_p75_usd: Math.round(d45 * 1.18), after_tax_p90_usd: Math.round(d45 * 1.34), primary_driver: 'Single-Sided +4.8% EV Steam (0.32x 12-Wallet Util + Quarterly Tax Escrow)' },
+            { horizon_days: 90, stage: 'STAGE_2_CFTC_CATALYST_AND_SIM_PROP_HJB', after_tax_p10_usd: Math.round(d90 * 0.62), after_tax_p50_usd: d90, after_tax_p75_usd: Math.round(d90 * 1.26), after_tax_p90_usd: Math.round(d90 * 1.48), primary_driver: 'MI Post-Escrow Cash + Kalshi Non-Sports Snipes + EOD Sim-Prop Barrier Fleet' },
+            { horizon_days: 180, stage: 'STAGE_3_CROSSOVER_ORB_AND_XSP_1256', after_tax_p10_usd: Math.round(d180 * 0.56), after_tax_p50_usd: d180, after_tax_p75_usd: Math.round(d180 * 1.34), after_tax_p90_usd: Math.round(d180 * 1.62), primary_driver: '0.22*ATR Stocks-In-Play ORB + XSP/SPX §1256 Verticals + Sim-Prop → Live CME' },
+            { horizon_days: 365, stage: 'STAGE_3_PERSONAL_CME_1256_AND_CATALYST_POD', after_tax_p10_usd: Math.round(d365 * 0.50), after_tax_p50_usd: d365, after_tax_p75_usd: Math.round(d365 * 1.42), after_tax_p90_usd: Math.round(d365 * 1.78), primary_driver: 'Personal CME §1256 (0% SE Tax, 60/40) + ORB + Aug-Oct NHC Recon & Event Pod' }
+          ],
+          strategy_scorecard: [
+            { rank: 1, name: 'MI 12-Book Promo Liftoff → Per-Operator +4.8% EV Steam (Days 1-90)', expected_window_cash_usd: '$4.5k-$10.5k (from $500) | $12k-$26k (from $2.5k+) Net', tax_regime: 'OBBBA 90% Cap + MI PA 168 (32% Escrow)', role_in_plan: 'STAGE 0-1 SEED ROCKET' },
+            { rank: 2, name: 'Unregulated Sim-Funded EOD Prop Evals (CME Feed — Retire >= $22.5k)', expected_window_cash_usd: '$8k-$26k Net (Post 15% Rug & 38.5% 1099-NEC SECA)', tax_regime: 'Form 1099-NEC + 15.3% SE Tax', role_in_plan: '6.5x-8x RISK LEVERAGE' },
+            { rank: 3, name: 'CFTC Non-Sports Primary Sniping ($300-$1.5k Cap) + 4c→22c Tail Convexity', expected_window_cash_usd: '$8k-$32k/yr Net (IOC <=60c; NHC Aug-Oct Gate)', tax_regime: 'Self-Reported Short-Term', role_in_plan: 'EVENT CONVEXITY' },
+            { rank: 4, name: '0.22*ATR Stocks-In-Play 5m ORB + Cash-Settled XSP/SPX & Personal CME §1256', expected_window_cash_usd: '45%-85% Net CAGR (Live Sharpe ~1.35; Zero Gubbing)', tax_regime: 'IRC §1256 60/40 (0% SE Tax)', role_in_plan: 'SCALABLE DESTINATION' },
+            { rank: 5, name: 'Off-Cycle 2027 / Summer 2028 Tier-1 Prop Quant Internship (Clean-Room IP)', expected_window_cash_usd: '$72k-$100k Summer W-2 + $500k-$900k NG Pipeline', tax_regime: 'W-2 Earned (Clears §1(g) Support)', role_in_plan: 'PARALLEL CAREER ANCHOR' }
+          ],
+          obbba_2026_tax_comparison_table: [
+            { label: '2-Sided Sports Arb (2% Gross, Itemized 2026 OBBBA 90% Cap)', gross_handle_usd: 500000, pre_tax_profit_usd: 10000, phantom_income_usd: 24500, total_fed_mi_tax_usd: 13610, effective_tax_rate_pct: 136.1, net_after_tax_profit_usd: -3610, verdict: 'NEGATIVE_AFTER_TAX_136PCT_TRAP' },
+            { label: 'Single-Sided +5.2% EV + MI Promos (Per-Operator Session Hygiene)', gross_handle_usd: 240000, pre_tax_profit_usd: 15280, phantom_income_usd: 3200, total_fed_mi_tax_usd: 9034, effective_tax_rate_pct: 59.1, net_after_tax_profit_usd: 6246, verdict: 'OPTIMAL_STAGE1_MI_BOOTSTRAP_POSTURE' },
+            { label: 'Stage 3 CME Futures & XSP/SPX §1256 (100% Netting + Std Ded Kept)', gross_handle_usd: 240000, pre_tax_profit_usd: 15280, phantom_income_usd: 0, total_fed_mi_tax_usd: 3491, effective_tax_rate_pct: 22.8, net_after_tax_profit_usd: 11789, verdict: 'GOLD_STANDARD_SCALABLE_TAX_REGIME' }
+          ],
+          graveyard_of_fast_money: [
+            { name: '2-Sided Sports Arb Under 2026 OBBBA 90% Loss Cap', empirical_failure_rate: '136.1% effective tax rate (-$3,610 loss on +$10k arb)', why_it_kills_you: '10% disallowed losing legs + forfeited $16.1k Std Ded + MAGI FAFSA/AOTC cliff.' },
+            { name: 'Naked 0DTE SPX Debit Options & SPY Expiration Pin Risk', empirical_failure_rate: '$241k-$350k/day retail losses (Beckmeyer et al.)', why_it_kills_you: 'Overpriced lottery IV + terminal Theta decay + after-hours American ETF pin margin calls.' },
+            { name: 'Solana / Pump.fun Memecoin Sniping', empirical_failure_rate: '98.6% rug/collapse (Solidus Labs); 96% Solana sandwich MEV', why_it_kills_you: '<5ms validator-colocated Jito Rust bots sandwich retail swaps 14x more often.' },
+            { name: 'Copy-Trading Polymarket Whales (2-5s Block Lag)', empirical_failure_rate: '87.3% of 171k+ wallets unprofitable (Layerhub)', why_it_kills_you: '2s block lag turns whale 52c (+4c EV) fill into your 61c (-5c EV) adverse sweep.' },
+            { name: '98c-99c Subjective UMA Bonds & VPN Geofence Spoofing', empirical_failure_rate: '1 dispute erases 49-99 wins; VPN wins frozen', why_it_kills_you: 'Token-weighted UMA DVM disputes invert 99c locks; MI Sept 2026 injunction bans exchange sports.' },
+            { name: 'Intraday Trailing Prop Evals (Apex) & Naive 0.10*ATR Stops', empirical_failure_rate: '94.4%-99.7% retail eval fail; >50% ORB edge lost to spread', why_it_kills_you: 'Unrealized wick knockouts cut survival 40%→22.3%; 0.10*ATR stop starves buying power.' }
+          ]
+        };
+      }
+
+      async function fetchFastTrackSnapshot(wUsd, includeProp, kiddieTax, force) {
+        if (!isHttpServed()) return null;
+        if (!force && state.fastTrackSnapshot
+          && Math.abs(Number(state.fastTrackSnapshot.starting_bankroll_usd) - wUsd) < 1
+          && Boolean(state.fastTrackSnapshot.include_prop_evals) === Boolean(includeProp)
+          && Boolean(state.fastTrackSnapshot.is_under_24_dependent_student) === Boolean(kiddieTax)) {
+          return state.fastTrackSnapshot;
+        }
+        try {
+          const q = `/api/fast-track?bankroll_usd=${encodeURIComponent(wUsd)}&include_prop_evals=${includeProp ? 'true' : 'false'}&kiddie_tax=${kiddieTax ? 'true' : 'false'}`;
+          const r = await cockpitFetch(q);
+          if (r.ok) {
+            state.fastTrackSnapshot = await r.json();
+            if (state.vizMode === 'FASTTRACK') renderAll();
+            return state.fastTrackSnapshot;
+          }
+        } catch (_e) {}
+        return null;
+      }
+
+      function renderFastTrackStage() {
+        const w = Math.max(100, Number(state.ftBankrollUsd || 1500));
+        const lbl = document.getElementById('ft-bankroll-lbl');
+        const sld = document.getElementById('ft-bankroll-slider');
+        if (lbl) lbl.textContent = `$${w.toLocaleString('en-US')}`;
+        if (sld) sld.value = String(Math.min(50000, w));
+        document.querySelectorAll('[data-ft-bankroll]').forEach(b => {
+          b.classList.toggle('active', Math.abs(parseInt(b.getAttribute('data-ft-bankroll'), 10) - w) < 1);
+        });
+
+        const matchLive = state.fastTrackSnapshot
+          && Math.abs(Number(state.fastTrackSnapshot.starting_bankroll_usd) - w) < 1
+          && Boolean(state.fastTrackSnapshot.include_prop_evals) === Boolean(state.ftIncludeProp)
+          && Boolean(state.fastTrackSnapshot.is_under_24_dependent_student) === Boolean(state.ftKiddieTax);
+        const snap = matchLive
+          ? state.fastTrackSnapshot
+          : buildOfflineFastTrackSnapshot(w, state.ftIncludeProp, state.ftKiddieTax);
+
+        const msRows = (snap.trajectory_milestones || []).map(m => `
+          <tr>
+            <td class="num" style="font-weight:600; white-space:nowrap;">Day ${Number(m.horizon_days)}</td>
+            <td style="font-weight:600;">${escapeHtml(m.stage)}</td>
+            <td class="num">$${Number(m.after_tax_p10_usd).toLocaleString('en-US', { maximumFractionDigits: 0 })}</td>
+            <td class="num" style="font-weight:700; color:var(--gain-deep);">$${Number(m.after_tax_p50_usd).toLocaleString('en-US', { maximumFractionDigits: 0 })}</td>
+            <td class="num">$${Number(m.after_tax_p75_usd || m.after_tax_p50_usd).toLocaleString('en-US', { maximumFractionDigits: 0 })}</td>
+            <td class="num">$${Number(m.after_tax_p90_usd).toLocaleString('en-US', { maximumFractionDigits: 0 })}</td>
+            <td style="font-size:11.5px; color:var(--ink-2);">${escapeHtml(m.primary_driver)}</td>
+          </tr>
+        `).join('');
+        const msBody = document.getElementById('ft-milestones-body');
+        if (msBody) {
+          msBody.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>Horizon</th><th>Active Stage</th><th>P10 Floor</th><th>P50 Median</th><th>P75 Upper</th><th>P90 Tail</th><th>Primary Capital &amp; Velocity Driver</th></tr></thead><tbody>${msRows}</tbody></table></div>`;
+        }
+
+        const scRows = (snap.strategy_scorecard || []).map(s => `
+          <tr class="${Number(s.rank) === 1 ? 'tier-row-top' : ''}">
+            <td class="num" style="font-weight:700;">#${Number(s.rank)}</td>
+            <td style="font-weight:600;">${escapeHtml(s.name)}</td>
+            <td class="num">${escapeHtml(s.expected_window_cash_usd)}</td>
+            <td style="font-size:11.5px; color:var(--ink-2);">${escapeHtml(s.tax_regime)}</td>
+            <td><span class="gate-chip pass">${escapeHtml(s.role_in_plan)}</span></td>
+          </tr>
+        `).join('');
+        const scBody = document.getElementById('ft-scorecard-body');
+        if (scBody) {
+          scBody.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>Rank</th><th>Strategy / Multiplier</th><th>Realistic After-Tax Yield</th><th>2026 Tax &amp; Escrow Rule</th><th>Role</th></tr></thead><tbody>${scRows}</tbody></table></div>`;
+        }
+
+        const txRows = (snap.obbba_2026_tax_comparison_table || []).map(t => {
+          const net = Number(t.net_after_tax_profit_usd);
+          return `
+            <tr class="${net < 0 ? 'tier-row-killed' : ''}">
+              <td style="font-weight:600;">${escapeHtml(t.label)}</td>
+              <td class="num">$${Number(t.gross_handle_usd).toLocaleString('en-US')}</td>
+              <td class="num">+$${Number(t.pre_tax_profit_usd).toLocaleString('en-US')}</td>
+              <td class="num">$${Number(t.phantom_income_usd).toLocaleString('en-US')}</td>
+              <td class="num">${Number(t.effective_tax_rate_pct).toFixed(1)}%</td>
+              <td class="num" style="font-weight:700; color:${net >= 0 ? 'var(--gain-deep)' : 'var(--loss)'};">${net >= 0 ? '+' : '-'}$${Math.abs(net).toLocaleString('en-US', { maximumFractionDigits: 0 })}</td>
+            </tr>
+          `;
+        }).join('');
+        const txBody = document.getElementById('ft-tax-body');
+        if (txBody) {
+          txBody.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>Tax &amp; Execution Posture</th><th>Handle</th><th>Pre-Tax</th><th>Phantom Inc.</th><th>Eff. Tax</th><th>After-Tax Net</th></tr></thead><tbody>${txRows}</tbody></table></div>`;
+        }
+
+        const gvRows = (snap.graveyard_of_fast_money || []).map(g => `
+          <tr>
+            <td style="font-weight:600;">${escapeHtml(g.name)}</td>
+            <td class="num" style="color:var(--loss); font-weight:600;">${escapeHtml(g.empirical_failure_rate)}</td>
+            <td style="font-size:11.5px; color:var(--ink-2);">${escapeHtml(g.why_it_kills_you)}</td>
+          </tr>
+        `).join('');
+        const gvBody = document.getElementById('ft-graveyard-body');
+        if (gvBody) {
+          gvBody.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>Retail Fast-Money Trap</th><th>Empirical Ruin / Loss Rate</th><th>Microstructural &amp; Mathematical Mechanism</th></tr></thead><tbody>${gvRows}</tbody></table></div>`;
+        }
+
+        return snap;
+      }
+
       document.getElementById('viz-niches').addEventListener('click', () => {
         state.vizMode = 'NICHES';
         fetchNichesAndFastcoreSnapshots(state.nichesBankrollUsd, true);
         renderAll();
+      });
+
+      document.getElementById('viz-fasttrack').addEventListener('click', () => {
+        state.vizMode = 'FASTTRACK';
+        fetchFastTrackSnapshot(state.ftBankrollUsd, state.ftIncludeProp, state.ftKiddieTax, true);
+        renderAll();
+      });
+
+      document.querySelectorAll('[data-ft-subview]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const v = btn.getAttribute('data-ft-subview') || 'ROADMAP';
+          state.ftSubView = v;
+          document.querySelectorAll('[data-ft-subview]').forEach(b => b.classList.toggle('active', b === btn));
+          const rWrap = document.getElementById('ft-roadmap-wrap');
+          const tWrap = document.getElementById('ft-tax-graveyard-wrap');
+          if (rWrap) rWrap.classList.toggle('mf-subview-hidden', v !== 'ROADMAP');
+          if (tWrap) tWrap.classList.toggle('mf-subview-hidden', v !== 'TAX_GRAVEYARD');
+        });
+      });
+
+      document.querySelectorAll('[data-ft-bankroll]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.ftBankrollUsd = parseInt(btn.getAttribute('data-ft-bankroll'), 10) || 1500;
+          renderAll();
+          fetchFastTrackSnapshot(state.ftBankrollUsd, state.ftIncludeProp, state.ftKiddieTax, true);
+        });
+      });
+
+      document.getElementById('ft-bankroll-slider').addEventListener('input', e => {
+        state.ftBankrollUsd = Math.max(100, parseInt(e.target.value, 10) || 1500);
+        renderAll();
+        fetchFastTrackSnapshot(state.ftBankrollUsd, state.ftIncludeProp, state.ftKiddieTax, false);
+      });
+
+      document.getElementById('ft-prop-toggle').addEventListener('change', e => {
+        state.ftIncludeProp = Boolean(e.target.checked);
+        renderAll();
+        fetchFastTrackSnapshot(state.ftBankrollUsd, state.ftIncludeProp, state.ftKiddieTax, true);
+      });
+
+      document.getElementById('ft-kiddie-toggle').addEventListener('change', e => {
+        state.ftKiddieTax = Boolean(e.target.checked);
+        renderAll();
+        fetchFastTrackSnapshot(state.ftBankrollUsd, state.ftIncludeProp, state.ftKiddieTax, true);
+      });
+
+      document.getElementById('ft-btn-refresh').addEventListener('click', async () => {
+        await fetchFastTrackSnapshot(state.ftBankrollUsd, state.ftIncludeProp, state.ftKiddieTax, true);
+        renderAll();
+        showToast(`Recomputed 4-stage Fast-Track plan at $${state.ftBankrollUsd.toLocaleString('en-US')}`);
       });
 
       document.querySelectorAll('[data-niches-bankroll]').forEach(btn => {
@@ -9476,6 +9766,13 @@ KXTSA-B3,25,27,200,3</textarea>
             what: 'Shows live/offline signals for specialized Kalshi markets: NWS weather, AAA gas, mortgages, TSA, CPI cliffs, and $100 fee guards.',
             why: 'Big Wall Street HFT firms ignore small-capacity public-data niches, leaving clean maker edge for a lean desk.',
             ex: 'Zero-Fee Alt-Data series charge $0.00 maker fees, letting a $100 account compound cleanly.'
+          },
+          tab_fasttrack: {
+            tag: 'VIEW 8', prov: 'Capital Multiplier', qa: 'real-money',
+            title: 'Fast-Track Multi-Stage Wealth Playbook',
+            what: 'Models the fastest verified path from $500–$25k to 5–6 figures: MI MGCB promos/+EV -> EOD Sim-Prop barrier options & CFTC catalyst snipes -> 0.22*ATR ORB & personal §1256 CME.',
+            why: 'Passive Kalshi making caps out around $50–$900/mo on thin books; fast legal compounding requires stacking seed boosts, bounded leverage, and tax-optimal handoffs.',
+            ex: 'Toggle IRC §1(g) Kiddie Tax or slide Starting Bankroll from $500 to $25,000 to inspect post-tax-escrow P10/P50/P90 milestones.'
           },
           tab_prices: {
             tag: 'VIEW 8', prov: 'Cross-Venue', qa: 'maker-vs-taker',

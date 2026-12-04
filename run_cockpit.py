@@ -121,6 +121,7 @@ from edge_finder.crypto_futures_equities import (
 )
 from edge_finder.equities_spillover import build_default_equities_snapshot
 from edge_finder.fastcore_bridge import benchmark_fastcore
+from edge_finder.fast_track_wealth import build_default_fast_track_snapshot
 from edge_finder.hist_backfill import HistoricalBackfiller
 from edge_finder.kalshi_executor import (
     KalshiEnvironment,
@@ -934,6 +935,41 @@ def main() -> None:
     )
     p_sec.add_argument("--json", action="store_true", help="Emit strict JSON output")
 
+    p_ft = sub.add_parser(
+        "fast-track",
+        help="Evaluate 4-stage Fast-Track Wealth blueprint (2026 OBBBA/Kiddie tax, MI bootstrap, Sim-Prop HJB, 5m ORB)",
+    )
+    p_ft.add_argument(
+        "--bankroll-usd",
+        "--bankroll",
+        dest="bankroll_usd",
+        type=float,
+        default=1_500.0,
+        help="Starting bankroll in USD (default: 1500.0; supports $500, $5000, $25000+)",
+    )
+    p_ft.add_argument(
+        "--hours-per-week",
+        type=float,
+        default=20.0,
+        help="Weekly execution & engineering hours budget (default: 20.0)",
+    )
+    p_ft.add_argument(
+        "--kiddie-tax",
+        action="store_true",
+        help="Enable IRC §1(g) dependent full-time student (<24) parental marginal rate check",
+    )
+    p_ft.add_argument(
+        "--no-prop",
+        action="store_true",
+        help="Exclude unregulated sim-funded EOD prop evaluations from Stage 2",
+    )
+    p_ft.add_argument(
+        "--non-michigan",
+        action="store_true",
+        help="Disable Michigan 12-book MGCB Stage 0/1 bootstrap",
+    )
+    p_ft.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
     args = parser.parse_args()
 
     if args.cmd == "allocate":
@@ -1716,6 +1752,41 @@ def main() -> None:
             if audit["warnings"]:
                 for w in audit["warnings"]:
                     print(f"  [WARN] {w}")
+    elif args.cmd == "fast-track":
+        snap = build_default_fast_track_snapshot(
+            starting_bankroll_usd=args.bankroll_usd,
+            hours_per_week=args.hours_per_week,
+            michigan_resident=not args.non_michigan,
+            include_prop_evals=not args.no_prop,
+            is_under_24_dependent_student=args.kiddie_tax,
+        )
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            print(
+                f"=== FAST-TRACK MULTI-STAGE WEALTH BLUEPRINT "
+                f"(W0=${snap['starting_bankroll_usd']:,.2f} | MI={snap['michigan_resident']} | "
+                f"SimProp={snap['include_prop_evals']} | KiddieTax={snap['is_under_24_dependent_student']}) ==="
+            )
+            for ms in snap["trajectory_milestones"]:
+                print(
+                    f"  [Day {ms['horizon_days']:3d}] {ms['stage']:38s} | "
+                    f"After-Tax P10=${ms['after_tax_p10_usd']:9,.2f} | "
+                    f"P50=${ms['after_tax_p50_usd']:9,.2f} | "
+                    f"P75=${ms['after_tax_p75_usd']:9,.2f} | "
+                    f"P90=${ms['after_tax_p90_usd']:9,.2f}"
+                )
+            prop = snap["cme_prop_eod_barrier_eval"]
+            orb = snap["stocks_in_play_orb_sleeve"]
+            print(
+                f"  [Sim-Prop HJB] TrueCost/XFA=${prop['true_expected_cost_per_funded_xfa_usd']:.2f} "
+                f"({prop['true_effective_risk_leverage_x']:.1f}x) | Pass={prop['combine_pass_prob_pct']:.1f}% | "
+                f"FleetNetEV=${prop['after_tax_fleet_ev_usd']:,.2f} -> {prop['verdict']}"
+            )
+            print(
+                f"  [Stage 3 ORB ] Regime={orb['account_regime']} | LiveSR={orb['slippage_adjusted_live_sharpe']:.2f} | "
+                f"CAGR={orb['expected_pre_tax_cagr_pct']:.1f}%/yr"
+            )
 
 
 if __name__ == "__main__":
