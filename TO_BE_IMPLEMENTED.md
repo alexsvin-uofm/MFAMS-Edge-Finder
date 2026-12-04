@@ -1,0 +1,102 @@
+# MFAMS Master Backlog — To Be Implemented (`TO_BE_IMPLEMENTED.md`)
+
+Living reference checklist compiled from our full 58-turn chat history across **Project 1 (`MFAMS-Edge-Finder` · Port `8000`)**, **Project 2 (`MFAMS-Equities-Desk` · Port `8001`)**, and the **Fast-Track $1,500 -> ~$100,000 Playbook (`edge_finder/fast_track_wealth.py`)**.
+
+> **Current GitHub vs. Local Status (`2026-12-04`)**
+> - **All 24+ Kalshi Strategy & Pricing Engines (`Pod1..Pod6`, `P1-01..P1-24`, `LIP` Shield, `VPIN`, `FastCore` Rust, `Fast-Track` Simulator)**: **100% in GitHub** (`https://github.com/alexsvin-uofm/MFAMS-Edge-Finder`, branch `main`). *However*, only **4** external oracles currently poll live over HTTP/WS in `edge_finder/live_oracles.py` (`AviationWeather METAR`, `Coinbase + Binance 1Hz BRTI`, `Treasury DTS Customs`, and `NHC CurrentStorms.json`) — the remaining upstream scrapers below are still to be wired.
+> - **All 20 Stock / ETF / Options / Micro-Futures Sleeves (`P2-01..P2-20` in `MFAMS-Equities-Desk`)**: **Implemented locally on laptop, NOT in GitHub yet** (no `.git` initialized in `MFAMS-Equities-Desk`, and live broker execution is currently wired only to **Alpaca `1x` Stocks/ETFs**, not CME/IBKR futures or options).
+
+---
+
+## 1. Priority Execution Tools for the `$1,500 -> ~$100,000` Fast-Track Plan
+*(Simulated in `edge_finder/fast_track_wealth.py`; live scanners and execution routers not yet built — Turns 51, 52, 54)*
+
+- [ ] **`FT-01` Michigan MGCB 12-Book Promo Hedge & Live `+EV` Steam Scanner + IRS Session Logger**
+  - Pull live Michigan sportsbook lines (`DraftKings`, `FanDuel`, `bet365`, `Fanatics`, `Four Winds`, `Caesars`, `BetMGM`, `theScore Bet`, `Hard Rock`, `BetRivers`, `FireKeepers`, `Eagle`) via `the-odds-api.com` alongside de-vigged **Pinnacle + read-only Kalshi/Polymarket L2** fair probabilities (`0` sports orders placed on Kalshi/Poly inside MI).
+  - Output exact **MGCB cross-book welcome bonus hedges** (`>72%` locked cash conversion for Stage 0) and **`$10`/`$25`-rounded single-sided `+EV` wagers** passing the 2026 `OBBBA §70114` (`90%` loss-cap) after-tax filter (`e >= +4.8%`).
+  - Persist per-operator login/logout timestamps + start/end wallet balances (`Michigan RAB 2022-22` session accounting) and `32%` quarterly tax escrow (`1040-ES` + `MI-1040ES`) into SQLite.
+- [ ] **`FT-02` Local-PC `MNQ`/`MES` `15m ORB` Bot + `TopstepX (ProjectX)` / `CrossTrade` 8-Account EOD Copy-Router**
+  - Local desktop execution runner (complying with Topstep's Personal Device Rule — `0` VPS/VPN) mirroring `15m ORB` signals across up to `5x Topstep + 3x MyFundedFutures` End-of-Day (`EOD`) `$100k` evaluations.
+  - Enforce **atomic server-side OCO stop-losses**, `±5 min` `CPI`/`FOMC`/`NFP` flat blackouts, `>= 5s` minimum hold, `50%` consistency cap, two-regime HJB volatility step-down (`$340/day` Combine -> `$210/day` XFA), and the `+$4,500-$5,000` Payout #1 gate (protecting a `$2,500+` buffer above the `$0` MLL lock).
+- [ ] **`FT-03` Sub-Second Non-Sports Primary-Source Catalyst Pollers -> Kalshi `IOC <= 60c` Sniper**
+  - Wire live `SEC EDGAR PDS / WebSocket` (`Item 1.01` M&A, `Item 5.02` CEO, `EFFECT` notices; filter out procedural `S-1/A`), `10:00 AM ET` `SCOTUS` slip-opinion syllabus poller, and `10:30 AM ET` `EIA` release poller directly into `KalshiOrderManager` (`IOC <= 60c` hard cap + `15-30s` resale into `90c+` bids).
+  - Build `Twilio PSTN SIP` -> `Deepgram Nova-3` streaming ASR + **`>= 1.2s` `pyannote`/`WeSpeaker` executive voiceprint match (`>= 0.82` cosine similarity)** so analyst Q&A mentions never trigger false CEO-mention buys.
+
+---
+
+## 2. Missing Live Upstream Data Feeds for Existing Kalshi Pods (`Port 8000`)
+*(Pricing math & `TelemetryEvent` normalizers are already in `edge_finder/niche_exploits.py`, `edge_finder/kalshi_macro_sports_niches.py`, and `edge_finder/kalshi_zero_fee_altdata.py`, but `edge_finder/live_oracles.py` needs live HTTP/WS fetchers for these sources — Turns 5, 9, 27-30)*
+
+- [ ] **`OR-01` `Pod1` Live Counter & Critic Pollers (`KXTSA`, `XTracker`, `KXRT`)**: Async HTTP scrapers for `tsa.gov` daily checkpoint passenger tables, `XTracker` post counts, and live Rotten Tomatoes critic review counts / Tomatometer scores.
+- [ ] **`OR-02` `Pod2` Live NCAAB Ratings & Clock Feed (`KXNCAAMB*`)**: Automated daily `BartTorvik` / `EvanMiya` portal-adjusted efficiency fetcher + live `ESPN` / `NCAA` game-clock and score poller emitting `NCAAB_RATINGS` and `NCAAB_CLOCK` events.
+- [ ] **`OR-03` `Pod3` Live Earnings Call Audio/Transcript Stream + Base-Rate DB (`KXEARN-*`)**: Live webcast/SIP transcript chunker feeding `EARNINGS_TRANSCRIPT` into `TranscriptAndNcaabNormalizer`, backed by a 12-quarter SEC/transcript historical word base-rate SQLite table.
+- [ ] **`OR-04` `Pod6` (`P1-16..P1-24`) Remaining `$0`-Maker-Fee Alt-Data Pollers**:
+  - `P1-16` (`KXPGA*`): Live PGA Tour 36-hole cut-line & AM/PM tee-time wind-wave poller.
+  - `P1-18` (`KXMORTGAGE`): Wednesday-close `Optimal Blue OBMMIC30YF` / `Mortgage News Daily` rate-lock poller.
+  - `P1-19` (`KXAAAGAS`): Live `GasBuddy` intraday national pump average + CME `RBOB` wholesale rack poller.
+  - `P1-20` (`KXBILLBOARD`): Daily `charts.spotify.com` + `kworb.net` radio Fri-Thu Luminate tracking aggregator.
+  - `P1-21` (`KXHURCAT` upgrade): Raw NOAA aircraft `URNT12` / `HDOB` / `SFMR` vortex packet parser (`nhc.noaa.gov/recon.php`, gated `Aug 1 - Oct 31`) ahead of `CurrentStorms.json`.
+  - `P1-22` (`KXEIACRUDEW`): Tuesday `4:30 PM ET` API crude bulletin ingestion + `api.eia.gov` v2 poller.
+  - `P1-23` (`KXMEASLES`): State health portal (`TX DSHS`, `NM DOH`) + `WastewaterSCAN` lower-bound poller.
+  - `P1-24` (`KXSPACEXSTARSHIP`): Live `tfr.faa.gov` `91.143` Space Operations TFR + Cameron County Hwy 4 road-closure poller.
+- [ ] **`OR-05` Live `Cboe SPXW` 0DTE Chain & CME `ZQ` Fed Funds Feed**: Wire live option-chain / `ZQ` futures quotes into `edge_finder/equities_spillover.py` and `edge_finder/microstructure_toxicity.py` for `KXINX` and `KXFED` pricing.
+
+---
+
+## 3. Teammate Collaboration, Git & Repo Hygiene
+*(Discussed in Turns 27, 43, 53, 55 — Note CI-pinned invariant: NEVER modify `edge_finder/__init__.py` `len(__all__) == 227` or `ui/index.html` line `874`)*
+
+- [ ] **`DX-01` Drop-In `strategies_custom/` Auto-Loader + `docs/TEAMMATE_ONBOARDING.md` (`Turn 55`)**: Auto-discover standalone `strategies_custom/*.py` pod classes in `run_cockpit.py` and `edge_finder/shadow_desk.py` so MFAMS teammates can add strategies via PR without editing core engine files or touching `edge_finder/__init__.py`.
+- [ ] **`DX-02` Initialize Git & Push Sister Repo `MFAMS-Equities-Desk` (`Port 8001`, `Turns 27, 53`)**: Run `git init`, add GitHub Actions CI, and push `MFAMS-Equities-Desk` to a private GitHub repo (`https://github.com/alexsvin-uofm/MFAMS-Equities-Desk`) + create a matching Desktop `.lnk` shortcut for Port `8001`.
+- [ ] **`DX-03` Commit Strategy Blueprints into `docs/` (`Turn 53`)**: Copy `fast_wealth_optimal_strategy_blueprint.md` and `mfams_dual_desk_strategy_catalog.md` into `docs/` so teammates cloning from GitHub have all playbooks in-repo.
+
+---
+
+## 4. Brainstormed Alpha, ML & "Undiscovered Telemetry" Strategies (`Not Yet Coded`)
+*(High-conviction ideas we analyzed and validated in chat, awaiting implementation — Turns 11, 15, 16, 17, 18)*
+
+### 4A. Prediction Markets & Crypto Microstructure
+- [ ] **`AL-01` Polymarket On-Chain Polygon "Fresh-Wallet / Insider Sweep" Radar -> Kalshi Cross-Fire (`Turns 15, 16`)**: Monitor Polygon RPC / Polymarket Data API for `< 48h`-old wallets freshly funded with `>= $10k USDC` sweeping sleepy niche books, then query `edge_finder/pair_matcher.py` to lift/re-quote lagging Kalshi counterparts.
+- [ ] **`AL-02` Crypto Liquidation Cascade Telemetry (`Binance @forceOrder` + `Hyperliquid` Liquidation Pockets, `Turn 18`)**: Subscribe to Binance `forceOrder` WebSocket + Hyperliquid public on-chain liquidation bands to ride forced `KXBTC15M` short-squeeze cascades and pre-emptively pull passive maker quotes before liquidation sweeps.
+- [ ] **`AL-03` Station-Level Airport Weather `EMOS / Quantile LightGBM` Pipeline (`Model 1, Turn 11`)**: Ingest 10 years of `Iowa State Mesonet (IEM)` 5-min `METAR` + archived `HRRR`/`GFS`/`ECMWF` data for `KMDW`, `KNYC`, `KMIA`, `KAUS`, `KLAX` to learn wind-bearing (lake/sea breeze), cloud-ceiling, and morning heating-slope biases.
+- [ ] **`AL-04` CEO Habit Priors + Same-Week Sector Analyst Contagion NLP (`Model 2, Turn 11`)**: Model executive quarter-over-quarter vocabulary persistence and cross-company Wall Street analyst Q&A contagion (e.g., Tuesday `MSFT` analyst questions predicting Thursday `AMZN` Q&A phrases).
+- [ ] **`AL-05` Political Poll-Aggregator Formula Aging & Rotten Tomatoes Critic `IRT` (`Model 3, Turn 11`)**: Reconstruct exact poll drop-off windows on RCP / Silver / 538 approval averages, and fit per-critic Item-Response Theory (`IRT`) generosity scores to predict early indie-festival review inflation vs. late mainstream critic dilution.
+- [ ] **`AL-06` Election-Night County-Residual Spatial Gaussian Process & Mid-Major `NCAAB` `hoopR` Player `RAPM` (`Model 4, Turn 11`)**.
+- [ ] **`AL-07` Four "Weird Causal Telemetry" Undiscovered Niches (`Turn 17`)**:
+  1. **`FAA ATCSCC` Hub Ground-Stop XMLs -> `KXTSA` Passenger Drop** (`18h` lead ahead of next-morning `9:00 AM` TSA print).
+  2. **NOAA `GOES-East` 5-Min Satellite Cloud-Shadow Pixels over Airport Runway GPS -> `KXHIGH*` Early Peak Detector** (`25m` lead before tarmac thermometer stalls).
+  3. **SSL Certificate Transparency Logs (`crt.sh`) & Package Registries -> Tech/AI Launch Contracts** (spotting new `*.openai.com` / `*.apple.com` certs before product press releases).
+  4. **CFTC Self-Certification Filing Watcher (`cftc.gov`)** for Day-1 alerts when Kalshi files brand-new contract categories.
+
+### 4B. Equities, Options, Futures & Multi-Agent Research (`Port 8001` & Stage 3)
+- [ ] **`EQ-01` Interactive Brokers (`IBKR`) Live Connector for CME Micro-Futures & `§1256` Options (`Turns 25, 27, 41, 51, 52`)**: Extend `MFAMS-Equities-Desk` beyond Alpaca `1x` ETFs to execute **CME `MES`/`MNQ`/`MBT`**, **Wing-Capped `SPY` Earnings Iron Butterflies (`P2-07`)**, and **Cash-Settled European `XSP`/`SPX`/`NDX` `§1256` `35Δ/15Δ` Verticals** (`0` `4:00-5:30 PM` pin risk, `60/40` tax, `0` wash sales).
+- [ ] **`EQ-02` Production Stocks-In-Play `5m ORB` Scanner (`0.22 * ATR` Stop-Limit Upgrade, `Turns 51, 52`)**: Upgrade `P2-02` in `MFAMS-Equities-Desk` with pre-market catalyst screening (`Open > $5`, `ADV_14 >= 1M`, `ATR_14 > $0.50`, Top-4 `RVOL_0935 >= 2.5x` + `8-K`/earnings beat), `0.22 * ATR` stops, Stop-Limit entries (`H_5` to `H_5 + 0.03*ATR`), `NBBO_spread <= 0.12 * stop_dist`, and `SEC Rule 201 SSR` passive-peg routing.
+- [ ] **`EQ-03` `3:45 PM ET` Single-Stock `2x`/`-2x` Leveraged-ETF Forced Rebalance Squeeze Engine (`Turn 18`)**: Compute exact deterministic closing demand `Flow = AUM * L * (L - 1) * r_day` at `3:15 PM ET` on `NVDL`, `MSTU`/`MSTX`, `CONL`, `TSLL`, and `SOXL`/`SOXS` on `±8%+` move days.
+- [ ] **`EQ-04` US `SEC EDGAR` Toxic-Dilution (`S-3`/`424B5`/Warrant Wall) & "4-Lock" Squeeze Screener (`Turns 12, 14, 15, 18`)**: Parse cash runway (`< 2` quarters), active `ATM` shelves, and in-the-money warrant overhangs on US micro-caps (**strictly blacklisting `F-1` Cayman/HK float-locks**), plus the 4-Lock US squeeze detector (`0` ATM/warrants + `> 95%` utilization/CTB + OTM Call-IV > Put-IV inversion + post-`1:30 PM ET` above-`VWAP` hold via defined-risk Call Debit Spreads).
+- [ ] **`EQ-05` Multi-Agent Fundamental Catalyst Swarm ("Scout + Thesis + Red-Team Bear + Options Structurer", `Turns 15, 16`)**: Slow-horizon (`30-90 DTE`) agent workflow reading `10-K` supplier footnotes (`NVDA`/`TSMC` -> Tier-2 small-cap customer-supplier lag), audited by an adversarial Bear agent and routed to shares vs. `45-90 DTE` spreads (`< 3%` option spread gate).
+- [ ] **`EQ-06` Live `3:50 PM ET` NYSE/Nasdaq `MOC` Imbalance Feed & Late-Dec Small-Cap Tax-Loss Rebound Overlay (`Turn 15`)**.
+
+---
+
+## 5. Infrastructure, Validation & Real-Money Rollout Checklist
+*(Operational steps still pending on your machine / cloud / broker accounts — Turns 1, 9, 20, 21, 30, 41-44, 52-57)*
+
+- [ ] **`OP-01` Compile Native Rust `PyO3` Extensions Locally (`mfams_fastcore` & `equities_fastcore`)**: Run `maturin develop --release` in both repos so local backtests use compiled `.pyd` wheels (`rust_pyo3_native`) instead of Python parity fallback.
+- [ ] **`OP-02` Provision 24/7 `us-east-1` Virginia Cloud Host (`$0/mo` `Azure for Students` or `$5/mo` `Lightsail`) + `Tailscale` (`Turns 20, 21, 24, 57`)**: Deploy `docker-compose.yml` so WebSocket L2 recording and `SHADOW_PAPER` quoting run continuously while your laptop is closed, with private Tailscale / SSH loopback access (`127.0.0.1:8000` & `8001`).
+- [ ] **`OP-03` Record `7-14+` Days of Real `L2_TICK` Parquet Data & Calibrate `SimulatedBroker` Queue Decay (`eta`) (`Turns 1, 2, 9, 47`)**: Populate `data/ticks/` with live-recorded Kalshi + Polymarket L2 + `METAR`/`BRTI` tapes, tune `eta = 0.50` against real `demo.kalshi.co` fill rates, and pass `python run_cockpit.py validate` (`>= 150` real settled event clusters, `BSS > 0`, positive `+10s`/`+5m` markouts).
+- [ ] **`OP-04` Configure `.env` Keys, Discord Webhook & Complete 3-Stage Canary -> MFAMS `$25k` Pitch -> 60-Day Kalshi `DMM` Application (`Turns 1, 19, 20, 41, 55`)**:
+  1. Add trade-only `KALSHI_DEMO_KEY_ID`, `KALSHI_API_KEY_ID`, `APCA_API_KEY_ID`, `DISCORD_WEBHOOK_URL`, and `>= 24`-char `MFAMS_COCKPIT_API_TOKEN`; verify `security-audit` passes.
+  2. Run `SHADOW_PAPER` (7d) -> `KALSHI_DEMO` (14d) -> **`$100-$1,500` Personal Live Canary** (`30+` real trades until `python run_equities.py graduation-check` certifies `SPRT_ACCEPT_H1`).
+  3. Confirm MFAMS `501(c)(3)` / LLC entity sub-account structure, present `MFAMS_25K_IC_INVESTMENT_MEMORANDUM.md`, and submit the 60-day `MarketMakerApplicationScorecard` to Kalshi's Liquidity Desk for formal **Designated Market Maker (`DMM`)** `100%` fee waivers.
+- [ ] **`OP-05` Banking Airgap, `IRC §475(f)` Calendar & Clean-Room Recruiting Hygiene (`Turns 51, 52, 54`)**:
+  - Open secondary checking account + Tax Escrow bucket before MGCB sportsbook ACH activity.
+  - Calendar **April 15, 2027 `IRC §475(f)` Mark-to-Market election** review with a CPA once crossing `$22,500` Stage 3 equities, and observe Dec 15 - Jan 16 31-day loss-ticker cooldown before then.
+  - Keep a 100% clean-room GitHub profile for **IMC Prosperity (April 2027)** / Citadel Datathons / prop interviews (never upload MFAMS bot code to WorldQuant BRAIN, and freeze personal bots during any `FINRA Rule 3210` broker-dealer summer internship).
+
+---
+
+## 6. Permanently Rejected Ideas (Do NOT Implement)
+- **Chinese / Cayman `F-1` Low-Float Pump-and-Dumps (Long or Short)**: Locked nominee floats (`LULD` halt squeezes), `300%-800%` borrow fees, zero put options, stop-loss gapping across `T12`/`LULD` halts, and SEC `CAT` / broker AML account-freeze risk.
+- **Two-Sided `1%-2%` Sportsbook Cash Arbitrage**: `136.1%`-`720%` effective tax rate (`-$3,610` to `-$62,038` net after-tax loss on `+$10k` pre-tax) under the Jan 1, 2026 `OBBBA §70114` `90%` gambling-loss cap + Michigan `PA 168`.
+- **Placing Sports Orders on Kalshi, Polymarket US, or Offshore Polymarket Inside Michigan**: Enjoined under *KalshiEX LLC v. Schuler* (6th Cir., Sept 25, 2026); use strictly as read-only L2 probability feeds inside MI.
+- **Polymarket 5-Minute BTC Binaries, `2-5s` Lagged Whale Market-Order Copy-Bots, `98c` Subjective `UMA` Bonds (`f* = -25%`), Naked `0DTE` Options, `Pump.fun` Memecoin Sniping (`96%` MEV / `98.6%` rug), Intraday Unrealized Trailing Prop Combines (`Apex`), and Online RNG/CSM Blackjack.**
