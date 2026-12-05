@@ -130,6 +130,7 @@ from edge_finder.kalshi_executor import (
     PromotionStageController,
 )
 from edge_finder.kalshi_macro_sports_niches import build_default_kalshi_niches_snapshot
+from edge_finder.kalshi_new_alpha_parlays import build_default_kalshi_alpha_parlay_snapshot
 from edge_finder.kalshi_zero_fee_altdata import build_default_altdata_niches_snapshot
 from edge_finder.lip_rebate_maker import build_default_lip_maker_snapshot
 from edge_finder.liquidity_pool import LiquidityPoolArchitect
@@ -970,6 +971,26 @@ def main() -> None:
     )
     p_ft.add_argument("--json", action="store_true", help="Emit strict JSON output")
 
+    p_kp = sub.add_parser(
+        "kalshi-parlays",
+        help="Evaluate S-NEW-1..7 Kalshi strategies, directional Winner's Curse, and Student-t_5 tail parlays + club floor",
+    )
+    p_kp.add_argument(
+        "--bankroll-usd",
+        "--bankroll",
+        dest="bankroll_usd",
+        type=float,
+        default=1_500.0,
+        help="Active track bankroll in USD (e.g. 1500 personal vs 25000 MFAMS club)",
+    )
+    p_kp.add_argument("--leg-prob", type=float, default=0.15, help="Per-leg true marginal probability (default: 0.15)")
+    p_kp.add_argument("--n-legs", type=int, default=2, help="Number of combo legs 2..5 (default: 2)")
+    p_kp.add_argument("--rho", type=float, default=0.60, help="Latent copula correlation 0..0.95 (default: 0.60)")
+    p_kp.add_argument("--ask-cents", type=float, default=2.30, help="Market combo ask in cents (default: 2.30)")
+    p_kp.add_argument("--k-cluster", type=int, default=5, help="Correlated-slate ticket count (default: 5)")
+    p_kp.add_argument("--non-michigan", action="store_true", help="Unlock out-of-state Kalshi sports tag")
+    p_kp.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
     args = parser.parse_args()
 
     if args.cmd == "allocate":
@@ -1786,6 +1807,37 @@ def main() -> None:
             print(
                 f"  [Stage 3 ORB ] Regime={orb['account_regime']} | LiveSR={orb['slippage_adjusted_live_sharpe']:.2f} | "
                 f"CAGR={orb['expected_pre_tax_cagr_pct']:.1f}%/yr"
+            )
+    elif args.cmd == "kalshi-parlays":
+        snap = build_default_kalshi_alpha_parlay_snapshot(
+            bankroll_usd=args.bankroll_usd,
+            leg_prob=args.leg_prob,
+            n_legs=args.n_legs,
+            rho=args.rho,
+            combo_ask_cents=args.ask_cents,
+            k_cluster=args.k_cluster,
+            michigan_resident=not args.non_michigan,
+        )
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            tkt = snap["interactive_parlay_ticket"]
+            dir_ev = snap["directional_evaluation"]
+            wc = dir_ev["winners_curse_benchmark"]
+            print(
+                f"=== KALSHI NET-NEW ALPHA (S-NEW-1..7) & TAIL-PARLAY LAB "
+                f"(W=${snap['bankroll_usd']:,.2f} | Track={snap['track_mode']} | MI={snap['michigan_resident']}) ==="
+            )
+            for s in snap["net_new_strategies"]:
+                print(f"  [{s['id']}] {s['jurisdiction_tag']} {s['title']} -> {s['key_guardrail']}")
+            print(
+                f"  [R2 Directional] 50c Taker Hurdle={dir_ev['breakeven_taker_edge_m1_cents']:.3f}c | "
+                f"IOC EV={wc['directional_ioc_taker_ev_cents']:+.3f}c vs post_only EV={wc['directional_post_only_m0_ev_cents']:+.3f}c (Winner's Curse)"
+            )
+            print(
+                f"  [R3/R4 Parlay ] {tkt['n_legs']}-Leg (p={tkt['leg_prob']:.2f}, rho={tkt['rho']:.2f}) @ {tkt['market_ask_cents']:.2f}c | "
+                f"True t5={tkt['student_t5_copula_prob_cents']:.3f}c | ROI={tkt['roi_pct']:+.1f}% | "
+                f"SlateStake=${tkt['recommended_total_slate_stake_usd']:.2f} (${tkt['recommended_per_ticket_stake_usd']:.2f}/leg) -> {tkt['verdict']}"
             )
 
 

@@ -42,6 +42,7 @@ from .fastcore_bridge import benchmark_fastcore
 from .fast_track_wealth import build_default_fast_track_snapshot
 from .kalshi_executor import PromotionStageController
 from .kalshi_macro_sports_niches import build_default_kalshi_niches_snapshot
+from .kalshi_new_alpha_parlays import build_default_kalshi_alpha_parlay_snapshot
 from .kalshi_zero_fee_altdata import build_default_altdata_niches_snapshot
 from .lip_rebate_maker import build_default_lip_maker_snapshot
 from .liquidity_pool import LiquidityPoolArchitect
@@ -308,6 +309,17 @@ def create_cockpit_app(
     )
     cached_default_fast_track: Dict[str, Any] = _to_json_safe(
         build_default_fast_track_snapshot(1_500.0, 20.0, True, True, False)
+    )
+    cached_default_alpha_parlays: Dict[str, Any] = _to_json_safe(
+        build_default_kalshi_alpha_parlay_snapshot(
+            1_500.0,
+            leg_prob=0.15,
+            n_legs=2,
+            rho=0.60,
+            combo_ask_cents=2.30,
+            k_cluster=5,
+            michigan_resident=True,
+        )
     )
     ui_discord_notifier = DiscordAlertNotifier()
     app.state.ui_discord_notifier = ui_discord_notifier
@@ -903,6 +915,47 @@ def create_cockpit_app(
                 is_under_24_dependent_student=safe_kiddie,
             )
         return JSONResponse(_to_json_safe(raw_ft))
+
+    @app.get("/api/kalshi-alpha-parlays")
+    async def get_kalshi_alpha_parlays(
+        bankroll_usd: Optional[float] = None,
+        leg_prob: Optional[float] = None,
+        n_legs: Optional[float] = None,
+        rho: Optional[float] = None,
+        combo_ask_cents: Optional[float] = None,
+        k_cluster: Optional[float] = None,
+        michigan_resident: bool = True,
+    ) -> JSONResponse:
+        """Evaluates S-NEW-1..7 net-new Kalshi strategies, R2 Winner's Curse, and R3/R4 Student-t_5 tail parlays."""
+        safe_w = _clamp_range(bankroll_usd, 1_500.0, 50.0, 1_000_000.0)
+        safe_lp = _clamp_range(leg_prob, 0.15, 0.02, 0.90)
+        safe_nl = int(_clamp_range(n_legs, 2.0, 2.0, 5.0))
+        safe_rho = _clamp_range(rho, 0.60, 0.0, 0.92)
+        safe_ask = _clamp_range(combo_ask_cents, 2.30, 0.2, 90.0)
+        safe_k = int(_clamp_range(k_cluster, 5.0, 1.0, 30.0))
+        safe_mi = bool(michigan_resident)
+        if (safe_w, safe_lp, safe_nl, safe_rho, safe_ask, safe_k, safe_mi) == (
+            1_500.0,
+            0.15,
+            2,
+            0.60,
+            2.30,
+            5,
+            True,
+        ):
+            return JSONResponse(cached_default_alpha_parlays)
+        async with compute_sem:
+            raw_ap = await asyncio.to_thread(
+                build_default_kalshi_alpha_parlay_snapshot,
+                safe_w,
+                leg_prob=safe_lp,
+                n_legs=safe_nl,
+                rho=safe_rho,
+                combo_ask_cents=safe_ask,
+                k_cluster=safe_k,
+                michigan_resident=safe_mi,
+            )
+        return JSONResponse(_to_json_safe(raw_ap))
 
     @app.get("/api/fastcore-bench")
     async def get_fastcore_bench(iterations: Optional[float] = None) -> JSONResponse:

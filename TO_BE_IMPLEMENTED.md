@@ -67,6 +67,9 @@ Living reference checklist compiled from our full 58-turn chat history across **
   2. **NOAA `GOES-East` 5-Min Satellite Cloud-Shadow Pixels over Airport Runway GPS -> `KXHIGH*` Early Peak Detector** (`25m` lead before tarmac thermometer stalls).
   3. **SSL Certificate Transparency Logs (`crt.sh`) & Package Registries -> Tech/AI Launch Contracts** (spotting new `*.openai.com` / `*.apple.com` certs before product press releases).
   4. **CFTC Self-Certification Filing Watcher (`cftc.gov`)** for Day-1 alerts when Kalshi files brand-new contract categories.
+- [ ] **`AL-08` Live `UnifiedEventBus` Pod Wrappers for `S-NEW-1..S-NEW-6` (`docs/KALSHI_STRATEGY_AND_MATH_BLUEPRINT.md`)**:
+  - Pricing, quadrature, Surplus Quarter-Kelly sizing, FastAPI `/api/kalshi-alpha-parlays`, CLI `kalshi-parlays`, and the Cockpit **New Alpha & Parlays** WebApp tab are **implemented** in `edge_finder/kalshi_new_alpha_parlays.py`.
+  - Next step: wire live REST/WS scanners onto `UnifiedEventBus` for `S-NEW-1` (Collateral Return `NO`-baskets), `S-NEW-2` (`0.1c` subpenny tail walls), `S-NEW-3` (`/events/multivariate` Fréchet + `3s` RFQ confirm gate), and `S-NEW-6` (cross-event Range vs. Above-`K` 3-leg parity).
 
 ### 4B. Equities, Options, Futures & Multi-Agent Research (`Port 8001` & Stage 3)
 - [ ] **`EQ-01` Interactive Brokers (`IBKR`) Live Connector for CME Micro-Futures & `§1256` Options (`Turns 25, 27, 41, 51, 52`)**: Extend `MFAMS-Equities-Desk` beyond Alpaca `1x` ETFs to execute **CME `MES`/`MNQ`/`MBT`**, **Wing-Capped `SPY` Earnings Iron Butterflies (`P2-07`)**, and **Cash-Settled European `XSP`/`SPX`/`NDX` `§1256` `35Δ/15Δ` Verticals** (`0` `4:00-5:30 PM` pin risk, `60/40` tax, `0` wash sales).

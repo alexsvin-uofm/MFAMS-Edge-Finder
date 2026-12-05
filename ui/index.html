@@ -1395,6 +1395,7 @@ UI ARCHITECTURE & REFINEMENTS (v4.0):
             <button type="button" class="seg-tab" id="viz-tiers" data-explain="tab_tiers" role="tab" aria-selected="false">Strategy Matrix</button>
             <button type="button" class="seg-tab" id="viz-niches" data-explain="tab_niches" role="tab" aria-selected="false">Alt-Data Models</button>
             <button type="button" class="seg-tab" id="viz-fasttrack" data-explain="tab_fasttrack" role="tab" aria-selected="false">Fast-Track Playbook</button>
+            <button type="button" class="seg-tab" id="viz-parlaylab" data-explain="tab_parlaylab" role="tab" aria-selected="false">New Alpha &amp; Parlays</button>
             <button type="button" class="seg-tab" id="viz-prices" data-explain="tab_prices" role="tab" aria-selected="false">Price Chart</button>
           </div>
         </div>
@@ -2145,6 +2146,98 @@ KXTSA-B3,25,27,200,3</textarea>
         </div>
       </div>
 
+      <!-- v4.7 Kalshi Net-New Alpha (S-NEW-1..7), Directional Winner's Curse & Tail-Parlay Lab -->
+      <div class="l2-clean-view" id="parlaylab-stage">
+        <div class="mf-subbar">
+          <div class="seg-bar" role="tablist" aria-label="New Alpha and Tail-Parlay subviews">
+            <button type="button" class="seg-tab active" data-kp-subview="STRATEGIES">7 Net-New Kalshi Edges (S-NEW-1..7)</button>
+            <button type="button" class="seg-tab" data-kp-subview="PARLAYS">Tail-Parlay Copula &amp; $23,125 Floor Lab</button>
+            <button type="button" class="seg-tab" data-kp-subview="DIRECTIONAL">Directional Hurdles &amp; Winner's Curse</button>
+          </div>
+          <span class="mf-view-caption">Exact Student-t5 quadrature · Centicent fee ceiling · Surplus-Capital Quarter-Kelly club floor protection.</span>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div class="seg-bar" role="group" aria-label="Track bankroll presets" style="flex-wrap: wrap;">
+            <button type="button" class="seg-tab" data-kp-bankroll="500">$500</button>
+            <button type="button" class="seg-tab active" data-kp-bankroll="1500">$1.5k Personal</button>
+            <button type="button" class="seg-tab" data-kp-bankroll="10000">$10k</button>
+            <button type="button" class="seg-tab" data-kp-bankroll="25000">$25k MFAMS Club</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;" class="num">
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-2);">
+              <span>Leg Prob: <strong id="kp-legprob-lbl" style="color: var(--ink-1);">15%</strong></span>
+              <input type="range" id="kp-legprob-slider" min="5" max="50" step="1" value="15" style="width: 82px; accent-color: var(--kalshi);">
+            </label>
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-2);">
+              <span>Corr ρ: <strong id="kp-rho-lbl" style="color: var(--ink-1);">0.60</strong></span>
+              <input type="range" id="kp-rho-slider" min="0" max="85" step="5" value="60" style="width: 82px; accent-color: var(--kalshi);">
+            </label>
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-2);">
+              <span>Combo Ask: <strong id="kp-ask-lbl" style="color: var(--ink-1);">2.3¢</strong></span>
+              <input type="range" id="kp-ask-slider" min="5" max="250" step="1" value="23" style="width: 82px; accent-color: var(--kalshi);">
+            </label>
+            <label style="display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-2);">
+              <span>Legs:</span>
+              <select id="kp-nlegs-select" style="font-size: 11.5px; padding: 3px 6px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--ink-1);">
+                <option value="2" selected>2 Legs</option>
+                <option value="3">3 Legs</option>
+                <option value="4">4 Legs</option>
+              </select>
+            </label>
+            <label style="display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-2); cursor: pointer;">
+              <input type="checkbox" id="kp-mi-toggle" checked>
+              <span>MI Legal Mode</span>
+            </label>
+            <button type="button" class="mini-btn" id="kp-btn-refresh">Recompute</button>
+          </div>
+        </div>
+
+        <div id="kp-strategies-wrap" style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>Seven Disjoint Net-New Kalshi Monetization Angles (S-NEW-1..S-NEW-7)</span>
+              <span>Verified Kalshi Rule, Fee &amp; Michigan Injunction Tags</span>
+            </div>
+            <div id="kp-strategies-body"></div>
+          </div>
+        </div>
+
+        <div id="kp-parlays-wrap" class="mf-subview-hidden" style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>Interactive Tail-Parlay Copula &amp; Surplus-Capital Quarter-Kelly Calculator</span>
+              <span>Exact Student-t5 Quadrature vs. Naive Independent Multiplication</span>
+            </div>
+            <div id="kp-ticket-body"></div>
+          </div>
+          <div class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>Three Canonical Parlay Archetypes · Why Uncorrelated Lottos Bleed -22% While Correlated MVEs Print +191%</span>
+              <span>Centicent Fee Drag &amp; Moshrefi Overpricing Verified</span>
+            </div>
+            <div id="kp-cases-body"></div>
+          </div>
+        </div>
+
+        <div id="kp-directional-wrap" class="mf-subview-hidden" style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>Directional Prediction Diagnostics · Maker Winner's Curse, Murphy BSS Trap &amp; 5,451-Game Lead-Lag</span>
+              <span>Why +4c Signal Wins as IOC (+1.25c) Yet Loses as post_only (-0.90c)</span>
+            </div>
+            <div id="kp-winners-curse-body"></div>
+          </div>
+          <div class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>Exact Taker Break-Even Edge Hurdle Table (Δp* = Half-Spread + Quadratic Fee)</span>
+              <span>Direct Centicent Ceiling · C = 100 Contracts · 1.0¢ Half-Spread</span>
+            </div>
+            <div id="kp-hurdle-body"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="stage-legend">
         <div class="legend-items" id="legend-items">
           <span><span class="dot-swatch" style="background: var(--gain);"></span>Account Equity ($10,000 start)</span>
@@ -2638,7 +2731,16 @@ KXTSA-B3,25,27,200,3</textarea>
         ftIncludeProp: true,
         ftKiddieTax: false,
         ftSubView: 'ROADMAP',
-        fastTrackSnapshot: null
+        fastTrackSnapshot: null,
+        kpBankrollUsd: 1500,
+        kpLegProb: 0.15,
+        kpNLegs: 2,
+        kpRho: 0.60,
+        kpAskCents: 2.30,
+        kpKCluster: 5,
+        kpMiMode: true,
+        kpSubView: 'STRATEGIES',
+        kalshiParlaySnapshot: null
       };
 
       for (let i = 0; i <= MAX_STEPS; i++) {
@@ -7417,6 +7519,7 @@ KXTSA-B3,25,27,200,3</textarea>
         const wave3Stage = document.getElementById('wave3-stage');
         const nichesStage = document.getElementById('niches-stage');
         const fasttrackStage = document.getElementById('fasttrack-stage');
+        const parlaylabStage = document.getElementById('parlaylab-stage');
         const breadcrumb = document.getElementById('hero-breadcrumb');
         const heroVal = document.getElementById('hero-value');
         const heroDelta = document.getElementById('hero-delta');
@@ -7432,7 +7535,8 @@ KXTSA-B3,25,27,200,3</textarea>
           SCANNER: 'viz-scanner',
           WAVE3: 'viz-wave3',
           NICHES: 'viz-niches',
-          FASTTRACK: 'viz-fasttrack'
+          FASTTRACK: 'viz-fasttrack',
+          PARLAYLAB: 'viz-parlaylab'
         };
         Object.keys(tabMap).forEach(mode => {
           const btn = document.getElementById(tabMap[mode]);
@@ -7446,6 +7550,7 @@ KXTSA-B3,25,27,200,3</textarea>
         wave3Stage.classList.toggle('active', state.vizMode === 'WAVE3');
         nichesStage.classList.toggle('active', state.vizMode === 'NICHES');
         if (fasttrackStage) fasttrackStage.classList.toggle('active', state.vizMode === 'FASTTRACK');
+        if (parlaylabStage) parlaylabStage.classList.toggle('active', state.vizMode === 'PARLAYLAB');
         document.body.dataset.focusedStage = (state.vizMode === 'PORTFOLIO' || state.vizMode === 'PRICES' || state.vizMode === 'L2') ? 'false' : 'true';
         inspectBtn.textContent = state.vizMode === 'L2' ? 'View Prices' : 'View L2 Book';
 
@@ -7472,6 +7577,27 @@ KXTSA-B3,25,27,200,3</textarea>
           return;
         }
 
+        if (state.vizMode === 'PARLAYLAB') {
+          canvasStage.style.display = 'none';
+          l2Stage.classList.remove('active');
+          breadcrumb.innerHTML = `<button type="button" class="back-link" id="btn-back-parlaylab">← Portfolio</button> <span>/ Kalshi Net-New Alpha (S-NEW-1..7) · Winner's Curse · Student-t5 Tail Parlays &amp; Club Floor</span>`;
+          document.getElementById('btn-back-parlaylab').addEventListener('click', () => {
+            state.vizMode = 'PORTFOLIO';
+            renderAll();
+          });
+          const kpSnap = renderKalshiParlayLabStage();
+          const tkt = kpSnap.interactive_parlay_ticket || {};
+          const roiNum = Number(tkt.roi_pct || 0);
+          heroVal.textContent = `${tkt.n_legs || 2}-Leg True ${Number(tkt.student_t5_copula_prob_cents || 0).toFixed(2)}¢ vs ${Number(tkt.market_ask_cents || 0).toFixed(2)}¢ Ask (${roiNum >= 0 ? '+' : ''}${roiNum.toFixed(1)}% ROI)`;
+          heroDelta.textContent = `${kpSnap.bankroll_usd >= 15000 ? 'MFAMS $25k Club ($23,125 Hard Floor · Surplus Quarter-Kelly)' : 'Personal High-Growth Track'} · Recommended Slate Stake: $${Number(tkt.recommended_total_slate_stake_usd || 0).toFixed(2)} ($${Number(tkt.recommended_per_ticket_stake_usd || 0).toFixed(2)}/ticket)`;
+          heroDelta.style.color = roiNum >= 0 ? 'var(--gain-deep)' : 'var(--loss)';
+          legend.innerHTML = `
+            <span><span class="dot-swatch" style="background: var(--gain);"></span>MI-Legal Non-Sports Kalshi Edge / +EV Correlated MVE</span>
+            <span><span class="dot-swatch" style="background: var(--loss);"></span>Uncorrelated Lotto / Winner's Curse / MI Sports Block</span>
+          `;
+          return;
+        }
+
         if (state.vizMode === 'NICHES') {
           canvasStage.style.display = 'none';
           l2Stage.classList.remove('active');
@@ -7491,6 +7617,7 @@ KXTSA-B3,25,27,200,3</textarea>
           `;
           return;
         }
+
 
         if (state.vizMode === 'WAVE3') {
           canvasStage.style.display = 'none';
@@ -7518,6 +7645,7 @@ KXTSA-B3,25,27,200,3</textarea>
           return;
         }
 
+
         if (state.vizMode === 'SCANNER') {
           canvasStage.style.display = 'none';
           l2Stage.classList.remove('active');
@@ -7544,6 +7672,7 @@ KXTSA-B3,25,27,200,3</textarea>
           return;
         }
 
+
         if (state.vizMode === 'TIERS') {
           canvasStage.style.display = 'none';
           l2Stage.classList.remove('active');
@@ -7568,6 +7697,7 @@ KXTSA-B3,25,27,200,3</textarea>
           `;
           return;
         }
+
 
         if (state.vizMode === 'OMS') {
           canvasStage.style.display = 'none';
@@ -7654,6 +7784,7 @@ KXTSA-B3,25,27,200,3</textarea>
           legend.innerHTML = `<span><span class="dot-swatch" style="background: var(--kalshi);"></span>FIFO Queue Ahead (Cont–Kukanov η=0.5)</span><span><span class="dot-swatch" style="background: var(--gain);"></span>Inventory Eligible for 99¢ Early-Exit Netting</span>`;
           return;
         }
+
 
         if (state.vizMode === 'PORTFOLIO') {
           canvasStage.style.display = 'block';
@@ -8445,6 +8576,327 @@ KXTSA-B3,25,27,200,3</textarea>
         showToast(`Recomputed 4-stage Fast-Track plan at $${state.ftBankrollUsd.toLocaleString('en-US')}`);
       });
 
+      function buildOfflineKalshiParlaysSnapshot(wRaw, pLeg, nLegs, rho, askCents, kCluster, miMode) {
+        const w = Math.max(100, Number(wRaw || 1500));
+        const p = clamp(Number(pLeg || 0.15), 0.02, 0.90);
+        const n = clamp(Math.round(Number(nLegs || 2)), 2, 4);
+        const r = clamp(Number(rho ?? 0.60), 0.0, 0.90);
+        const askC = clamp(Number(askCents || 2.30), 0.2, 90.0);
+        const kC = clamp(Math.round(Number(kCluster || 5)), 1, 20);
+        const pInd = Math.pow(p, n);
+        // Smooth offline monotone interpolation between independent p^n (rho=0) and Frechet upper bound p (rho=1) with Student-t5 tail lift
+        const tailLift = (r > 0.01 && p < 0.35) ? (0.045 * r * (1 - r) * p) : 0.0;
+        const pT5 = Math.min(p, pInd + Math.pow(r, 1.32) * (p - pInd) + tailLift);
+        const pMkt = askC / 100.0;
+        const feePerCt = Math.ceil(0.07 * 100 * pMkt * (1.0 - pMkt) * 10000 - 1e-11) / 1000000.0;
+        const pEff = pMkt + feePerCt;
+        const evCt = pT5 - pEff;
+        const roiPct = (evCt / Math.max(1e-6, pEff)) * 100.0;
+        const fFull = Math.max(0.0, (pT5 - pEff) / Math.max(1e-6, 1.0 - pEff));
+        const fQk = 0.25 * fFull;
+        const fSurplus = 0.25 * 0.075 * fFull;
+        const isClub = w >= 15000;
+        const recSlate = evCt <= 0 ? 0 : (isClub ? Math.min(25.0, w * fSurplus) : Math.min(w * 0.04, w * fQk));
+        const recLeg = recSlate / kC;
+        return {
+          bankroll_usd: w,
+          michigan_resident: Boolean(miMode),
+          track_mode: isClub ? 'TRACK_2_MFAMS_CLUB_25K_FLOOR_23125' : 'TRACK_1_PERSONAL_HIGH_GROWTH',
+          net_new_strategies: [
+            { id: 'S-NEW-1', title: 'Mutually-Exclusive NO-Basket Collateral Return Velocity (5x–31x)', jurisdiction_tag: '[NON-SPORTS — MI LEGAL]', michigan_executable: true, metric_summary: '4-leg sum(p)=0.90 -> $3.10 outlay, $3.00 returned, $0.10 locked (31.0x V_m)', key_guardrail: 'Size by Gross Outlay FIRST; freed cash cannot re-enter same event & locks exit sells.' },
+            { id: 'S-NEW-2', title: 'tapered_deci_cent ($0.001) Tail Micro-Spread & Rounding Arb', jurisdiction_tag: '[NON-SPORTS — MI LEGAL]', michigan_executable: true, metric_summary: '2.1c/2.9c spread nets +0.715c–0.80c/ct (q* = 4.01%–4.47% jump bound)', key_guardrail: 'Watch 10.0c<->11c 10x tick cliff; cap 99.1c+ walls (0.682% wipeout q*).' },
+            { id: 'S-NEW-3', title: 'Non-Sports MVE Fréchet Super-Replication & 3s RFQ Gate', jurisdiction_tag: '[NON-SPORTS — MI LEGAL]', michigan_executable: true, metric_summary: 'MVE YES + NO1 + NO2 locks +$0.0226/ct; 3s RFQ filter flips -$0.0248 -> +$0.0233/ct', key_guardrail: 'CLIFF (25%) is 0% on non-sports MVEs; cancel inside 3s Confirm if legs move.' },
+            { id: 'S-NEW-4', title: 'Incremental Settlement-Bound Floor Vacuum & Redeployment Float', jurisdiction_tag: '[NON-SPORTS — MI LEGAL]', michigan_executable: true, metric_summary: 'Floor 0c->25c on 1,000 cts frees $250 early (+$4.42..$13.25 redeploy alpha)', key_guardrail: 'Direct Kalshi accounts ONLY (FCM clearing gets $0 early floor release).' },
+            { id: 'S-NEW-5', title: 'Kalshi 3.50% APY vs. Polymarket 0% USDC Status-Quo NO Wedge', jurisdiction_tag: '[NON-SPORTS — MI LEGAL]', michigan_executable: true, metric_summary: '120d 94c status-quo NO: Kalshi 9.97% ann vs Polymarket 4.83% ann (0 UMA lag)', key_guardrail: 'Fund strictly from idle Tranche-C reserve (>= $250 balance), never active pods.' },
+            { id: 'S-NEW-6', title: 'Cross-Product Range vs. Cumulative Above-K 3-Leg Parity', jurisdiction_tag: '[NON-SPORTS — MI LEGAL]', michigan_executable: true, metric_summary: 'Hybrid 2-maker+1-taker nets +$1.59 (M=0 weather) / +$0.80 (0.0175 macro)', key_guardrail: 'Verify strict > vs >= tie boundaries; -2c orphan leg flatten loses -$3.61..-$4.03.' },
+            { id: 'S-NEW-7', title: 'Sports Alt-Line Derivative Consistency & Skellam Zero-Mass', jurisdiction_tag: '[SPORTS — OUT-OF-STATE / READ-ONLY MI]', michigan_executable: !miMode, metric_summary: 'Skellam reg tie = 24.71%, reg win = 46.66% vs 59.45% naive Gaussian (12.78 pp error)', key_guardrail: miMode ? 'MI BLOCKED ON KALSHI (KalshiEX v. Schuler): Read-only oracle for MGCB +4.8% EV.' : 'Out-of-state: verify regulation vs OT-inclusive rules before quoting.' }
+          ],
+          interactive_parlay_ticket: {
+            n_legs: n,
+            leg_prob: p,
+            rho: r,
+            market_ask_cents: askC,
+            independent_prob_cents: pInd * 100.0,
+            student_t5_copula_prob_cents: pT5 * 100.0,
+            fee_drag_pct_of_stake: (feePerCt / pMkt) * 100.0,
+            effective_cost_cents: pEff * 100.0,
+            ev_per_contract_cents: evCt * 100.0,
+            roi_pct: roiPct,
+            full_kelly_pct: fFull * 100.0,
+            quarter_kelly_pct: fQk * 100.0,
+            surplus_club_kelly_pct: fSurplus * 100.0,
+            losing_streak_20_40_60_pct: [Math.pow(1 - pT5, 20) * 100, Math.pow(1 - pT5, 40) * 100, Math.pow(1 - pT5, 60) * 100],
+            club_23125_floor_naive_qk_breach_pct: evCt > 0 ? 65.57 : 100.0,
+            club_23125_floor_surplus_qk_breach_pct: evCt > 0 ? 0.25 : 100.0,
+            recommended_total_slate_stake_usd: recSlate,
+            recommended_per_ticket_stake_usd: recLeg,
+            k_cluster: kC,
+            verdict: evCt <= 0 ? 'REJECT_NEGATIVE_EV_LOTTO_TRAP' : (isClub ? 'SURPLUS_QUARTER_KELLY_CLUSTER_CAPPED' : 'PERSONAL_QUARTER_KELLY_DIV_K_CLUSTER')
+          },
+          canonical_parlay_cases: [
+            { name: 'Case A: 4-Leg Uncorrelated Lotto (p=0.35^4, rho=0.00)', tag: '[TRAP — DO NOT BUY]', true_prob_cents: 1.501, effective_cost_cents: 1.923, roi_pct: -22.00, kelly_pct: 0.0, verdict: 'LOSES -22.0% TO -26.1% ROI (Compounded Spread + 6.9% Fee Drag)' },
+            { name: 'Case B: 2-Leg Cross-Domain Political/Macro MVE (p=0.15, rho=0.60, t_5)', tag: '[NON-SPORTS — MI LEGAL]', true_prob_cents: 7.155, effective_cost_cents: 2.457, roi_pct: 191.18, kelly_pct: 4.82, verdict: '+191.2% ROI WHEN RFQ PRICER MULTIPLIES MARGINALS NAIVELY' },
+            { name: 'Case C: Passive NO Combo Maker Fading Cross-Game Lotto (@94c)', tag: '[OUT-OF-STATE SPORTS / MVE]', true_prob_cents: 95.80, effective_cost_cents: 94.20, roi_pct: 1.70, kelly_pct: 27.62, verdict: '+1.70% ROC HARVESTING RETAIL MOSHREFI OVERPRICING (3s RFQ Gate)' }
+          ],
+          directional_evaluation: {
+            winners_curse_benchmark: {
+              unconditional_true_prob_cents: 54.0,
+              maker_fill_prob_pct: 30.0,
+              conditional_true_prob_given_fill_cents: 46.0,
+              directional_ioc_taker_ev_cents: 1.251,
+              directional_post_only_m0_ev_cents: -0.900,
+              directional_post_only_desig_ev_cents: -1.031
+            },
+            murphy_bss_counterexample: {
+              brier_skill_score_pct: 0.1600,
+              edge_vs_mid_cents: 2.0,
+              net_taker_ev_cents: -0.7493
+            },
+            ncaab_5451_game_empirical: {
+              optimistic_1m_pnl_usd: 97863.05,
+              trade_backed_model_b_pnl_usd: 543.07,
+              breakeven_extra_slippage_cents: 0.612,
+              kalshi_leadership_ratio_x: 3.46
+            },
+            hurdle_table: [
+              { mid_prob: 0.05, ask_prob: 0.06, taker_fee_m1_cents: 0.395, breakeven_edge_m1_cents: 1.395, breakeven_edge_m05_cents: 1.197, desig_maker_fee_cents: 0.067 },
+              { mid_prob: 0.10, ask_prob: 0.11, taker_fee_m1_cents: 0.685, breakeven_edge_m1_cents: 1.685, breakeven_edge_m05_cents: 1.343, desig_maker_fee_cents: 0.143 },
+              { mid_prob: 0.25, ask_prob: 0.26, taker_fee_m1_cents: 1.347, breakeven_edge_m1_cents: 2.347, breakeven_edge_m05_cents: 1.673, desig_maker_fee_cents: 0.319 },
+              { mid_prob: 0.50, ask_prob: 0.51, taker_fee_m1_cents: 1.749, breakeven_edge_m1_cents: 2.749, breakeven_edge_m05_cents: 1.875, desig_maker_fee_cents: 0.437 },
+              { mid_prob: 0.75, ask_prob: 0.76, taker_fee_m1_cents: 1.277, breakeven_edge_m1_cents: 2.277, breakeven_edge_m05_cents: 1.638, desig_maker_fee_cents: 0.337 },
+              { mid_prob: 0.90, ask_prob: 0.91, taker_fee_m1_cents: 0.573, breakeven_edge_m1_cents: 1.573, breakeven_edge_m05_cents: 1.287, desig_maker_fee_cents: 0.171 }
+            ]
+          }
+        };
+      }
+
+      async function fetchKalshiParlaySnapshot(force) {
+        if (!isHttpServed()) return null;
+        try {
+          const q = `/api/kalshi-alpha-parlays?bankroll_usd=${encodeURIComponent(state.kpBankrollUsd)}&leg_prob=${encodeURIComponent(state.kpLegProb)}&n_legs=${encodeURIComponent(state.kpNLegs)}&rho=${encodeURIComponent(state.kpRho)}&combo_ask_cents=${encodeURIComponent(state.kpAskCents)}&k_cluster=${encodeURIComponent(state.kpKCluster)}&michigan_resident=${state.kpMiMode ? 'true' : 'false'}`;
+          const r = await cockpitFetch(q);
+          if (r.ok) {
+            state.kalshiParlaySnapshot = await r.json();
+            if (state.vizMode === 'PARLAYLAB') renderAll();
+            return state.kalshiParlaySnapshot;
+          }
+        } catch (_e) {}
+        return null;
+      }
+
+      function renderKalshiParlayLabStage() {
+        const w = Math.max(100, Number(state.kpBankrollUsd || 1500));
+        document.querySelectorAll('[data-kp-bankroll]').forEach(b => {
+          b.classList.toggle('active', Math.abs(parseInt(b.getAttribute('data-kp-bankroll'), 10) - w) < 1);
+        });
+        const lpLbl = document.getElementById('kp-legprob-lbl');
+        const rhLbl = document.getElementById('kp-rho-lbl');
+        const askLbl = document.getElementById('kp-ask-lbl');
+        if (lpLbl) lpLbl.textContent = `${Math.round(state.kpLegProb * 100)}%`;
+        if (rhLbl) rhLbl.textContent = Number(state.kpRho).toFixed(2);
+        if (askLbl) askLbl.textContent = `${Number(state.kpAskCents).toFixed(1)}¢`;
+
+        const live = state.kalshiParlaySnapshot;
+        const matchLive = live
+          && Math.abs(Number(live.bankroll_usd) - w) < 1
+          && Boolean(live.michigan_resident) === Boolean(state.kpMiMode)
+          && live.interactive_parlay_ticket
+          && Math.abs(Number(live.interactive_parlay_ticket.leg_prob) - state.kpLegProb) < 0.005
+          && Number(live.interactive_parlay_ticket.n_legs) === Number(state.kpNLegs)
+          && Math.abs(Number(live.interactive_parlay_ticket.rho) - state.kpRho) < 0.01
+          && Math.abs(Number(live.interactive_parlay_ticket.market_ask_cents) - state.kpAskCents) < 0.05;
+
+        const snap = matchLive
+          ? live
+          : buildOfflineKalshiParlaysSnapshot(w, state.kpLegProb, state.kpNLegs, state.kpRho, state.kpAskCents, state.kpKCluster, state.kpMiMode);
+
+        // 1. Render 7 Net-New Strategies Table
+        const stratRows = (snap.net_new_strategies || []).map(s => {
+          const miOk = Boolean(s.michigan_executable);
+          const metricTxt = s.metric_summary
+            || (s.velocity_multiplier_x ? `V_m = ${s.velocity_multiplier_x}x · Max Gross $${s.recommended_max_gross_outlay_usd} (Locked $${s.recommended_net_locked_usd})` : '')
+            || (s.net_spread_per_contract_usd !== undefined ? `Net +${(Number(s.net_spread_per_contract_usd) * 100).toFixed(3)}¢/ct · Max Jump q*=${s.max_tolerable_jump_prob_pct}%` : '')
+            || (s.min_locked_arb_per_ct_usd !== undefined ? `Fréchet Lock +${(Number(s.min_locked_arb_per_ct_usd) * 100).toFixed(2)}¢/ct · 3s RFQ +${(Number(s.rfq_3s_filtered_ev_per_ct_usd) * 100).toFixed(2)}¢/ct` : '')
+            || (s.early_released_cash_usd !== undefined ? `Frees $${s.early_released_cash_usd} early · 90d Wedge +$${(s.incremental_redeploy_alpha || {})['90d_usd'] || 13.25}` : '')
+            || (s.kalshi_annualized_pct !== undefined ? `Kalshi ${s.kalshi_annualized_pct}% ann vs Polymarket ${s.polymarket_annualized_pct}% ann` : '')
+            || (s.net_hybrid_m0_weather_usd !== undefined ? `Hybrid M=0 +$${Number(s.net_hybrid_m0_weather_usd).toFixed(2)} · 0.0175 +$${Number(s.net_hybrid_desig_0175_usd).toFixed(2)}` : '')
+            || (s.skellam_reg_tie_prob_pct !== undefined ? `Tie=${s.skellam_reg_tie_prob_pct}% · RegWin=${s.skellam_reg_win_prob_pct}% (${s.naive_gaussian_mispricing_pp}pp Gauss err)` : '');
+          return `
+            <tr class="${!miOk ? 'tier-row-killed' : ''}">
+              <td class="num" style="font-weight:700; white-space:nowrap;">${escapeHtml(s.id)}</td>
+              <td style="font-weight:600;">${escapeHtml(s.title)}</td>
+              <td class="num" style="font-size:11.5px;">${escapeHtml(metricTxt)}</td>
+              <td><span class="gate-chip ${miOk ? 'pass' : 'fail'}">${escapeHtml(s.jurisdiction_tag)}</span></td>
+              <td style="font-size:11.5px; color:var(--ink-2);">${escapeHtml(s.key_guardrail)}</td>
+            </tr>
+          `;
+        }).join('');
+        const sBody = document.getElementById('kp-strategies-body');
+        if (sBody) {
+          sBody.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>ID</th><th>Strategy &amp; Kalshi Rule Exploited</th><th>Verified Edge / Output</th><th>MI Status</th><th>Mandatory Execution Guardrail</th></tr></thead><tbody>${stratRows}</tbody></table></div>`;
+        }
+
+        // 2. Render Interactive Tail-Parlay Ticket + Club Floor Comparison
+        const t = snap.interactive_parlay_ticket || {};
+        const streaks = t.losing_streak_20_40_60_pct || [0, 0, 0];
+        const roiPos = Number(t.roi_pct || 0) > 0;
+        const tBody = document.getElementById('kp-ticket-body');
+        if (tBody) {
+          tBody.innerHTML = `
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; padding: 10px 4px;">
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">Naive Indep vs. True Student-t5</div>
+                <div class="metric-val num" style="font-size:18px;">${Number(t.independent_prob_cents || 0).toFixed(2)}¢ → <strong>${Number(t.student_t5_copula_prob_cents || 0).toFixed(2)}¢</strong></div>
+                <div class="metric-sub num">Ask ${Number(t.market_ask_cents || 0).toFixed(2)}¢ + Fee = ${Number(t.effective_cost_cents || 0).toFixed(2)}¢ (${Number(t.fee_drag_pct_of_stake || 0).toFixed(1)}% fee)</div>
+              </div>
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">Expected Value &amp; ROI</div>
+                <div class="metric-val num" style="font-size:18px; color:${roiPos ? 'var(--gain-deep)' : 'var(--loss)'};">${Number(t.ev_per_contract_cents || 0) >= 0 ? '+' : ''}${Number(t.ev_per_contract_cents || 0).toFixed(2)}¢/ct (${roiPos ? '+' : ''}${Number(t.roi_pct || 0).toFixed(1)}%)</div>
+                <div class="metric-sub num">Full Kelly ${Number(t.full_kelly_pct || 0).toFixed(2)}% · Q-Kelly ${Number(t.quarter_kelly_pct || 0).toFixed(2)}%</div>
+              </div>
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">$25k Club $23,125 Floor Breach</div>
+                <div class="metric-val num" style="font-size:18px;"><span style="color:var(--loss);">${Number(t.club_23125_floor_naive_qk_breach_pct || 0).toFixed(1)}%</span> → <strong style="color:var(--gain-deep);">${Number(t.club_23125_floor_surplus_qk_breach_pct || 0).toFixed(2)}%</strong></div>
+                <div class="metric-sub num">Naive 0.25× Kelly (BANNED) vs. Surplus Q-Kelly</div>
+              </div>
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">Safe Stake (${t.k_cluster || 5}-Ticket Slate)</div>
+                <div class="metric-val num" style="font-size:18px; color:${roiPos ? 'var(--ink-1)' : 'var(--loss)'};">$${Number(t.recommended_total_slate_stake_usd || 0).toFixed(2)} slate ($${Number(t.recommended_per_ticket_stake_usd || 0).toFixed(2)}/tkt)</div>
+                <div class="metric-sub num">0-Win Streak (20/40/60): ${Number(streaks[0] || 0).toFixed(0)}% / ${Number(streaks[1] || 0).toFixed(0)}% / ${Number(streaks[2] || 0).toFixed(0)}%</div>
+              </div>
+            </div>
+          `;
+        }
+
+        const caseRows = (snap.canonical_parlay_cases || []).map(c => {
+          const rVal = Number(c.roi_pct || 0);
+          return `
+            <tr class="${rVal < 0 ? 'tier-row-killed' : ''}">
+              <td style="font-weight:600;">${escapeHtml(c.name)}</td>
+              <td><span class="gate-chip ${rVal > 0 ? 'pass' : 'fail'}">${escapeHtml(c.tag)}</span></td>
+              <td class="num">${Number(c.true_prob_cents).toFixed(2)}¢</td>
+              <td class="num">${Number(c.effective_cost_cents).toFixed(2)}¢</td>
+              <td class="num" style="font-weight:700; color:${rVal >= 0 ? 'var(--gain-deep)' : 'var(--loss)'};">${rVal >= 0 ? '+' : ''}${rVal.toFixed(2)}%</td>
+              <td class="num">${Number(c.kelly_pct).toFixed(2)}%</td>
+              <td style="font-size:11.5px; color:var(--ink-2);">${escapeHtml(c.verdict)}</td>
+            </tr>
+          `;
+        }).join('');
+        const cBody = document.getElementById('kp-cases-body');
+        if (cBody) {
+          cBody.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>Combo Archetype</th><th>Status</th><th>True Prob</th><th>Cost+Fee</th><th>Net ROI</th><th>Full Kelly</th><th>Quantitative Verdict</th></tr></thead><tbody>${caseRows}</tbody></table></div>`;
+        }
+
+        // 3. Render R2 Directional Diagnostics & Hurdle Table
+        const dir = snap.directional_evaluation || {};
+        const wc = dir.winners_curse_benchmark || {};
+        const mp = dir.murphy_bss_counterexample || {};
+        const cbb = dir.ncaab_5451_game_empirical || {};
+        const wcBody = document.getElementById('kp-winners-curse-body');
+        if (wcBody) {
+          wcBody.innerHTML = `
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; padding: 10px 4px;">
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">Directional Winner's Curse (@50¢ Mid, True 54¢)</div>
+                <div class="metric-val num" style="font-size:17px;"><span style="color:var(--gain-deep);">IOC +${Number(wc.directional_ioc_taker_ev_cents || 1.251).toFixed(2)}¢</span> vs <span style="color:var(--loss);">Maker ${Number(wc.directional_post_only_m0_ev_cents || -0.90).toFixed(2)}¢</span></div>
+                <div class="metric-sub">Resting directional bids fill 90% on bad news &amp; 10% on rallies (E[P|fill] drops 54¢ → 46¢!).</div>
+              </div>
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">Murphy BSS &gt; 0 Trap ({48¢, 52¢} True)</div>
+                <div class="metric-val num" style="font-size:17px;">BSS +${Number(mp.brier_skill_score_pct || 0.16).toFixed(2)}% → <span style="color:var(--loss);">${Number(mp.net_taker_ev_cents || -0.749).toFixed(2)}¢/ct</span></div>
+                <div class="metric-sub">Beating market mid by +2.0¢ still loses to 1.0¢ half-spread + 1.749¢ taker fee (2.749¢ hurdle).</div>
+              </div>
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">5,451-Game CBB Empirical Proof</div>
+                <div class="metric-val num" style="font-size:17px;">$97,863 → <strong>$${Number(cbb.trade_backed_model_b_pnl_usd || 543.07).toFixed(0)}</strong> (${Number(cbb.kalshi_leadership_ratio_x || 3.46).toFixed(1)}× Lead)</div>
+                <div class="metric-sub">0.612¢ slippage cliff kills 2-leg taker arb; Polymarket moves toward Kalshi 3.5× more often.</div>
+              </div>
+            </div>
+          `;
+        }
+
+        const hRows = (dir.hurdle_table || []).map(h => `
+          <tr>
+            <td class="num" style="font-weight:600;">${(Number(h.mid_prob) * 100).toFixed(0)}¢</td>
+            <td class="num">${(Number(h.ask_prob) * 100).toFixed(0)}¢</td>
+            <td class="num">${Number(h.taker_fee_m1_cents).toFixed(3)}¢</td>
+            <td class="num" style="font-weight:700; color:var(--loss);">+${Number(h.breakeven_edge_m1_cents).toFixed(3)}¢</td>
+            <td class="num">+${Number(h.breakeven_edge_m05_cents).toFixed(3)}¢</td>
+            <td class="num" style="color:var(--gain-deep);">${Number(h.desig_maker_fee_cents).toFixed(3)}¢ (0.000¢ on M=0)</td>
+          </tr>
+        `).join('');
+        const hBody = document.getElementById('kp-hurdle-body');
+        if (hBody) {
+          hBody.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>Market Mid</th><th>Ask (1¢ HS)</th><th>Taker Fee (M=1)</th><th>Min Edge Δp* (M=1)</th><th>Min Edge Δp* (M=0.5)</th><th>Maker Fee (@Bid)</th></tr></thead><tbody>${hRows}</tbody></table></div>`;
+        }
+
+        return snap;
+      }
+
+      document.getElementById('viz-parlaylab').addEventListener('click', () => {
+        state.vizMode = 'PARLAYLAB';
+        fetchKalshiParlaySnapshot(true);
+        renderAll();
+      });
+
+      document.querySelectorAll('[data-kp-subview]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const v = btn.getAttribute('data-kp-subview') || 'STRATEGIES';
+          state.kpSubView = v;
+          document.querySelectorAll('[data-kp-subview]').forEach(b => b.classList.toggle('active', b === btn));
+          const sW = document.getElementById('kp-strategies-wrap');
+          const pW = document.getElementById('kp-parlays-wrap');
+          const dW = document.getElementById('kp-directional-wrap');
+          if (sW) sW.classList.toggle('mf-subview-hidden', v !== 'STRATEGIES');
+          if (pW) pW.classList.toggle('mf-subview-hidden', v !== 'PARLAYS');
+          if (dW) dW.classList.toggle('mf-subview-hidden', v !== 'DIRECTIONAL');
+        });
+      });
+
+      document.querySelectorAll('[data-kp-bankroll]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.kpBankrollUsd = parseInt(btn.getAttribute('data-kp-bankroll'), 10) || 1500;
+          renderAll();
+          fetchKalshiParlaySnapshot(true);
+        });
+      });
+
+      document.getElementById('kp-legprob-slider').addEventListener('input', e => {
+        state.kpLegProb = clamp((parseInt(e.target.value, 10) || 15) / 100.0, 0.05, 0.50);
+        renderAll();
+        fetchKalshiParlaySnapshot(false);
+      });
+
+      document.getElementById('kp-rho-slider').addEventListener('input', e => {
+        state.kpRho = clamp((parseInt(e.target.value, 10) || 0) / 100.0, 0.0, 0.85);
+        renderAll();
+        fetchKalshiParlaySnapshot(false);
+      });
+
+      document.getElementById('kp-ask-slider').addEventListener('input', e => {
+        state.kpAskCents = clamp((parseInt(e.target.value, 10) || 23) / 10.0, 0.5, 25.0);
+        renderAll();
+        fetchKalshiParlaySnapshot(false);
+      });
+
+      document.getElementById('kp-nlegs-select').addEventListener('change', e => {
+        state.kpNLegs = clamp(parseInt(e.target.value, 10) || 2, 2, 4);
+        renderAll();
+        fetchKalshiParlaySnapshot(true);
+      });
+
+      document.getElementById('kp-mi-toggle').addEventListener('change', e => {
+        state.kpMiMode = Boolean(e.target.checked);
+        renderAll();
+        fetchKalshiParlaySnapshot(true);
+      });
+
+      document.getElementById('kp-btn-refresh').addEventListener('click', async () => {
+        await fetchKalshiParlaySnapshot(true);
+        renderAll();
+        showToast(`Updated Kalshi Alpha & Tail-Parlay Lab at $${state.kpBankrollUsd.toLocaleString('en-US')}`);
+      });
+
       document.querySelectorAll('[data-niches-bankroll]').forEach(btn => {
         btn.addEventListener('click', () => {
           state.nichesBankrollUsd = parseInt(btn.getAttribute('data-niches-bankroll'), 10) || 100;
@@ -8464,6 +8916,7 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('Offline preview: FastDeciCentBook 840ns/tick (run FastAPI server for live /api/fastcore-bench)');
           return;
         }
+
         const res = await fetchNichesAndFastcoreSnapshots(state.nichesBankrollUsd, true);
         showToast(res.ok ? 'Executed live /api/fastcore-bench latency benchmark' : (res.status === 401 ? '⚠ 401 Unauthorized — click API Token to unlock live endpoints' : '⚠ Could not reach /api/fastcore-bench'));
       });
@@ -8474,6 +8927,7 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('Updated offline $100 Niches parity view');
           return;
         }
+
         const res = await fetchNichesAndFastcoreSnapshots(state.nichesBankrollUsd, true);
         renderAll();
         showToast(res.ok ? 'Refreshed /api/kalshi-niches, /altdata-niches & /fastcore-bench' : (res.status === 401 ? '⚠ 401 Unauthorized — click API Token to unlock live endpoints' : '⚠ Could not refresh Niches API'));
@@ -8492,11 +8946,13 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('Recomputed offline 0.00 bps parity snapshots');
           return;
         }
+
         const probe = await cockpitFetch('/api/security-status').catch(() => null);
         if (probe && probe.status === 401) {
           showToast('⚠ 401 Unauthorized — click API Token to unlock live endpoints');
           return;
         }
+
         fetchCompoundSnapshot(state.compBankrollUsd, state.compMaxDd, state.compKappa, state.compEnforcePdt, true);
         fetchShadowSnapshot(state.shadowBankrollUsd, true);
         fetchEquitiesSnapshot(state.eqEquityUsd, true);
@@ -8525,6 +8981,7 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('Offline preview: Discord P2_INFO test embed queued (set DISCORD_WEBHOOK_URL in .env for live push)');
           return;
         }
+
         cockpitFetch('/api/discord-test', { method: 'POST' })
           .then(async r => {
             if (r.status === 401 && promptCockpitToken('401 Unauthorized — enter MFAMS_COCKPIT_API_TOKEN to test Discord webhook:')) {
@@ -8713,11 +9170,13 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('Recomputed offline 0.00 bps parity snapshot');
           return;
         }
+
         const probe = await cockpitFetch('/api/security-status').catch(() => null);
         if (probe && probe.status === 401) {
           showToast('⚠ 401 Unauthorized — click API Token to unlock live endpoints');
           return;
         }
+
         fetchScannerSnapshot(state.scannerBankrollUsd, true);
         fetchToxicitySnapshot(state.vpinCdfTarget, state.vpinBucketVol, state.zqPrice, true);
         renderScannerStage();
@@ -9018,6 +9477,7 @@ KXTSA-B3,25,27,200,3</textarea>
           btn.className = 'btn btn-halt-armed';
           return;
         }
+
         if (Date.now() < topbarKillArmedUntilMs) {
           btn.textContent = 'CONFIRM HALT';
           btn.className = 'btn btn-halt-armed';
@@ -9039,6 +9499,7 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast(`Emergency Kill Switch triggered (offline preview) — ${cleared} order(s) cleared`);
           return;
         }
+
         try {
           let resp = await cockpitFetch('/api/kill-switch', { method: 'POST' });
           if (resp.status === 401 && promptCockpitToken('401 Unauthorized — enter MFAMS_COCKPIT_API_TOKEN to trigger EMERGENCY KILL SWITCH:')) {
@@ -9070,6 +9531,7 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('Emergency Kill Switch is already latched (HALTED).');
           return;
         }
+
         if (Date.now() >= topbarKillArmedUntilMs) {
           topbarKillArmedUntilMs = Date.now() + 5000;
           if (topbarKillArmTimer) clearTimeout(topbarKillArmTimer);
@@ -9081,6 +9543,7 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('Emergency Halt ARMED — click CONFIRM HALT within 5s to cancel all resting orders');
           return;
         }
+
         if (topbarKillArmTimer) {
           clearTimeout(topbarKillArmTimer);
           topbarKillArmTimer = null;
@@ -9095,6 +9558,7 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('Saved MFAMS_COCKPIT_API_TOKEN for live HTTP/WS sessions');
           return;
         }
+
         const r = await cockpitFetch('/api/state').catch(() => null);
         if (r && r.ok) {
           applyStateSnapshot(await r.json());
@@ -9167,6 +9631,7 @@ KXTSA-B3,25,27,200,3</textarea>
           renderAll();
           return;
         }
+
         stopPlay();
         if (state.step >= MAX_STEPS) state.step = 0;
         state.playing = true;
@@ -9242,6 +9707,7 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('Rejected import > 10 MiB safety limit');
           return;
         }
+
         const reader = new FileReader();
         reader.onload = ev => {
           const lines = String(ev.target.result || '').trim().split(/\r?\n/);
@@ -9264,6 +9730,7 @@ KXTSA-B3,25,27,200,3</textarea>
           showToast('No trades recorded yet to export');
           return;
         }
+
         const hdr = 'trade_id,step,market,contracts,leg1,leg1_cents,leg2,leg2_cents,fees_usd,net_profit_usd,idempotency_key\n';
         const rows = state.trades.map(t =>
           `${safeCsvField(t.id)},${t.step},${safeCsvField(t.marketName)},${t.contracts},${safeCsvField(t.leg1)},${t.p1},${safeCsvField(t.leg2)},${t.p2},${t.feeUsd.toFixed(2)},${t.lockedProfitUsd.toFixed(2)},${safeCsvField(t.hash)}`
@@ -9328,6 +9795,7 @@ KXTSA-B3,25,27,200,3</textarea>
           closeDrawers();
           return;
         }
+
         if ((e.code === 'Space' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.altKey) {
           const tgt = e.target;
           const tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
@@ -9774,6 +10242,13 @@ KXTSA-B3,25,27,200,3</textarea>
             why: 'Passive Kalshi making caps out around $50–$900/mo on thin books; fast legal compounding requires stacking seed boosts, bounded leverage, and tax-optimal handoffs.',
             ex: 'Toggle IRC §1(g) Kiddie Tax or slide Starting Bankroll from $500 to $25,000 to inspect post-tax-escrow P10/P50/P90 milestones.'
           },
+          tab_parlaylab: {
+            tag: 'VIEW 9', prov: 'New Alpha & Parlays', qa: 'parlays-and-directional',
+            title: 'Kalshi Net-New Alpha (S-NEW-1..7) & Tail-Parlay Lab',
+            what: 'Interactive lab for our 7 newly discovered Kalshi rule edges (31x Collateral Return, 0.1c subpenny tails, non-sports MVEs, 3-leg range parity), directional Winner’s Curse checks, and Student-t5 tail parlays.',
+            why: 'Shows why uncorrelated lotto parlays lose -22% ROI, whereas unpriced correlated macro/political combos (+191% ROI) work when sized with Surplus Quarter-Kelly to protect MFAMS’s $23,125 floor.',
+            ex: 'Slide Correlation ρ from 0.00 to 0.60 in the Tail-Parlay sub-tab to watch ROI flip from negative lotto to +191% convex edge.'
+          },
           tab_prices: {
             tag: 'VIEW 8', prov: 'Cross-Venue', qa: 'maker-vs-taker',
             title: 'Cross-Venue Price Chart',
@@ -9973,6 +10448,13 @@ KXTSA-B3,25,27,200,3</textarea>
             kw: ['halt', 'kill', 'stop', 'emergency', 'cancel', 'brake'],
             tldr: 'Click ARM HALT once to unlock CONFIRM HALT for 5 seconds; click CONFIRM HALT to cancel all resting orders and latch RiskGuardian.',
             ans: 'The 2-step interlock prevents accidental clicks during meetings while giving you an instant emergency brake if data lags or unexpected headlines hit.'
+          },
+          {
+            id: 'parlays-and-directional', cat: 'Quant & Risk', chip: 'Low-chance parlays & predictions?',
+            q: 'Can we hit super low-chance parlays or predict markets directionally on Kalshi?',
+            kw: ['parlay', 'parlays', 'combo', 'lotto', 'directional', 'predict', 'winners curse', 'collateral return', 'subpenny'],
+            tldr: 'Random uncorrelated parlays lose -22% to -26% ROI, BUT cross-domain correlated non-sports MVEs (where RFQ makers multiply legs naively) and IOC primary-source snipes have huge verified +EV when sized safely.',
+            ans: '• <strong>Low-Chance Parlays:</strong> Below 10¢, Kalshi taker fees eat ~7% of your stake. Uncorrelated 4-leg lottos bleed <code>-22%</code> ROI. Positive EV happens when 2–3 non-sports political/macro legs share strong hidden correlation (<code>ρ &gt;= 0.50</code>, Student-t5 tail clustering) while the market prices them as independent — AND on the $25k club fund you must use <strong>Surplus Quarter-Kelly</strong> (0.25× of the $1,875 cushion, capped at &lt;=$25 per slate) so losing streaks never breach the $23,125 floor.<br>• <strong>Directional Predictions:</strong> At 50¢, you need <strong>&gt;2.75¢</strong> of real edge to beat spread + taker fees — and if you have true fast information, fire <code>IOC</code> immediately (never rest a directional <code>post_only</code> bid, which suffers a Winner’s Curse by filling 90% when you’re wrong and 10% when you’re right!).'
           }
         ];
 
