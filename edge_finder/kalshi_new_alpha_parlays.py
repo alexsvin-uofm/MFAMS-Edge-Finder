@@ -35,6 +35,7 @@ is a test-pinned package invariant). Import directly from `edge_finder.kalshi_ne
 
 from __future__ import annotations
 
+import copy
 import functools
 import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -215,7 +216,7 @@ def _inv_student_t5_cdf(p: float) -> float:
     u = _req_float("p", p, lo=1e-10, hi=1.0 - 1e-10)
     if abs(u - 0.5) < 1e-15:
         return 0.0
-    lo_x, hi_x = -80.0, 80.0
+    lo_x, hi_x = -200.0, 200.0
     for _ in range(64):
         mid = 0.5 * (lo_x + hi_x)
         if _student_t5_cdf(mid) < u:
@@ -229,6 +230,31 @@ def _inv_student_t5_cdf(p: float) -> float:
         if pdf > 1e-20:
             x -= (_student_t5_cdf(x) - u) / pdf
     return x
+
+
+def _build_adaptive_f_panels(
+    cuts: Sequence[float],
+    sr: float,
+    s1: float,
+    bound: float = 8.5,
+) -> Tuple[Tuple[float, float], ...]:
+    """
+    Constructs non-overlapping quadrature panels in `[-bound, bound]` with a refined panel
+    centered on the steepest conditional CDF cliff `f0 = min(cuts) / sr` (half-width `6 * s1 / sr`),
+    eliminating aliasing at high `rho` (`0.90..0.999`) and `n_legs = 5..6`.
+    """
+    if sr <= 1e-12:
+        return ((-bound, 0.0), (0.0, bound))
+    f0 = min(cuts) / sr
+    hw = max(0.25, 6.0 * s1 / sr)
+    p_lo = max(-bound, f0 - hw)
+    p_hi = min(bound, f0 + hw)
+    pts = sorted({-bound, 0.0, bound, p_lo, p_hi})
+    panels: List[Tuple[float, float]] = []
+    for a, b in zip(pts[:-1], pts[1:]):
+        if b - a > 1e-9:
+            panels.append((a, b))
+    return tuple(panels) if panels else ((-bound, 0.0), (0.0, bound))
 
 
 def exact_equicorrelated_gaussian_copula_prob(
@@ -252,8 +278,7 @@ def exact_equicorrelated_gaussian_copula_prob(
     z_cuts = [inv_std_norm_cdf(p) for p in probs]
     sr = math.sqrt(r)
     s1 = math.sqrt(1.0 - r)
-    # Integrate standard normal F over [-8.5, 8.5] using two 20-pt panels (40 pts total)
-    panels = ((-8.5, 0.0), (0.0, 8.5))
+    panels = _build_adaptive_f_panels(z_cuts, sr, s1, bound=8.5)
     inv_sqrt_2pi = 1.0 / math.sqrt(2.0 * math.pi)
     total = 0.0
     for a, b in panels:
@@ -276,7 +301,8 @@ def exact_equicorrelated_student_t5_copula_prob(
     """
     Deterministic scale-mixture quadrature for equicorrelated Student-t (`nu = 5`) copula:
         `T_i = (sqrt(rho) * F + sqrt(1 - rho) * eps_i) / sqrt(W / 5),   W ~ ChiSq(5)`
-    Integrates `(W, F)` via multi-panel 20-point Gauss-Legendre quadrature (`< 0.02 bps` error).
+    Substitutes `w = u^2` (`dw = 2u du`) so the ChiSq(5) weight `2 / (3*sqrt(2*pi)) * u^4 * exp(-u^2/2)`
+    is `C^inf` at `u = 0`, and uses adaptive `F` panels for high `rho` (`< 0.02 bps` error).
     """
     probs = [_req_float("leg_prob", p, lo=1e-6, hi=1.0 - 1e-6) for p in leg_probs]
     r = _req_float("rho", rho, lo=0.0, hi=0.999)
@@ -286,31 +312,32 @@ def exact_equicorrelated_student_t5_copula_prob(
     sr = math.sqrt(max(0.0, r))
     s1 = math.sqrt(max(1e-12, 1.0 - r))
     inv_sqrt_2pi = 1.0 / math.sqrt(2.0 * math.pi)
-    # Chi-square(5) density: f_W(w) = w^(3/2) * exp(-w/2) / (2^(5/2) * Gamma(5/2))
-    # Gamma(5/2) = 3 * sqrt(pi) / 4 -> 2^(5/2) * Gamma(5/2) = 3 * sqrt(2 * pi)
-    chi5_norm = 1.0 / (3.0 * math.sqrt(2.0 * math.pi))
+    # With w = u^2, dw = 2u du: f_W(u^2) * 2u = (2 / (3 * sqrt(2*pi))) * u^4 * exp(-u^2 / 2)
+    chi5_u_norm = 2.0 / (3.0 * math.sqrt(2.0 * math.pi))
+    inv_sqrt_5 = 1.0 / math.sqrt(5.0)
 
-    w_panels = ((0.0, 2.5), (2.5, 8.0), (8.0, 20.0), (20.0, 48.0))
-    f_panels = ((-8.0, 0.0), (0.0, 8.0))
+    u_panels = ((0.0, 1.5), (1.5, 3.0), (3.0, 5.0), (5.0, 7.5))
 
     total = 0.0
-    for wa, wb in w_panels:
-        w_half = 0.5 * (wb - wa)
-        w_mid = 0.5 * (wa + wb)
-        for w_nd, w_wt in zip(_GL20_NODES, _GL20_WEIGHTS):
-            w_val = w_mid + w_half * w_nd
-            if w_val <= 0.0:
+    for ua, ub in u_panels:
+        u_half = 0.5 * (ub - ua)
+        u_mid = 0.5 * (ua + ub)
+        for u_nd, u_wt in zip(_GL20_NODES, _GL20_WEIGHTS):
+            u_val = u_mid + u_half * u_nd
+            if u_val <= 0.0:
                 continue
-            f_w = chi5_norm * (w_val ** 1.5) * math.exp(-0.5 * w_val)
-            scale = math.sqrt(w_val / 5.0)
+            u2 = u_val * u_val
+            f_u = chi5_u_norm * (u2 * u2) * math.exp(-0.5 * u2)
+            scale = u_val * inv_sqrt_5
             scaled_cuts = [tc * scale for tc in t_cuts]
             if r <= 1e-12:
                 cond_ind = 1.0
                 for sc in scaled_cuts:
                     cond_ind *= std_norm_cdf(sc)
-                total += w_half * w_wt * f_w * cond_ind
+                total += u_half * u_wt * f_u * cond_ind
                 continue
 
+            f_panels = _build_adaptive_f_panels(scaled_cuts, sr, s1, bound=8.0)
             inner = 0.0
             for fa, fb in f_panels:
                 f_half = 0.5 * (fb - fa)
@@ -322,7 +349,7 @@ def exact_equicorrelated_student_t5_copula_prob(
                     for sc in scaled_cuts:
                         cond *= std_norm_cdf((sc - sr * f_val) / s1)
                     inner += f_half * f_wt * phi_f * cond
-            total += w_half * w_wt * f_w * inner
+            total += u_half * u_wt * f_u * inner
     return max(0.0, min(min(probs), total))
 
 
@@ -338,13 +365,15 @@ class KalshiExactFeeCalculator:
     def ceil_centicent(raw_usd: float) -> float:
         if raw_usd <= 0.0:
             return 0.0
-        return math.ceil(raw_usd * 10_000.0 - 1e-11) / 10_000.0
+        scaled = raw_usd * 10_000.0
+        return math.ceil(scaled - max(1e-11, scaled * 1e-12)) / 10_000.0
 
     @staticmethod
     def ceil_penny_fcm(raw_usd: float) -> float:
         if raw_usd <= 0.0:
             return 0.0
-        return math.ceil(raw_usd * 100.0 - 1e-11) / 100.0
+        scaled = raw_usd * 100.0
+        return math.ceil(scaled - max(1e-11, scaled * 1e-12)) / 100.0
 
     @classmethod
     def fee_usd(
@@ -494,8 +523,12 @@ class KalshiNetNewStrategiesEngine:
         )
         gross_spread_per_ct = (a_c - b_c) / 100.0
         net_spread_per_ct = gross_spread_per_ct - (rt_fee / float(c))
-        jump_loss_per_ct = abs(jmp_c - a_c) / 100.0 if jmp_c > a_c else b_c / 100.0
-        q_star_pct = (net_spread_per_ct / max(1e-9, net_spread_per_ct + jump_loss_per_ct)) * 100.0
+        jump_loss_per_ct = abs(jmp_c - a_c) / 100.0 if jmp_c > a_c else max(0.0, b_c - jmp_c) / 100.0
+        q_star_pct = (
+            0.0
+            if net_spread_per_ct <= 0.0
+            else (net_spread_per_ct / max(1e-9, net_spread_per_ct + jump_loss_per_ct)) * 100.0
+        )
 
         # Upper-tail 99.1c / 99.8c crash benchmark (`99.1c -> 0c`)
         up_fee_100 = KalshiExactFeeCalculator.fee_usd(0.991, 100, coeff=0.0175) + KalshiExactFeeCalculator.fee_usd(
@@ -561,6 +594,7 @@ class KalshiNetNewStrategiesEngine:
             "student_t5_copula_prob": round(t5_joint, 6),
             "super_replication_cost_per_ct_usd": round(total_lock_cost_ct, 4),
             "min_locked_arb_per_ct_usd": round(min_locked_arb_ct, 4),
+            "rfq_benchmark_label": "Illustrative 3s HVM RFQ Gate (50c NO, 0.035 combo maker)",
             "rfq_unchecked_ev_per_ct_usd": round(ev_unchecked_ct, 4),
             "rfq_3s_filtered_ev_per_ct_usd": round(ev_filtered_ct, 4),
             "key_guardrail": "CLIFF (25%) applies ONLY to Sports Prop legs (0% on non-sports MVEs); abort 3s Confirm if legs move adversely.",
@@ -695,15 +729,17 @@ class KalshiNetNewStrategiesEngine:
         lb = _req_float("lambda_b", lambda_b, strictly_pos=True, hi=25.0)
         p_ot = _req_float("ot_win_prob_a", ot_win_prob_a, lo=0.0, hi=1.0)
 
-        # Exact truncated Poisson convolution (0..40 goals captures > 1 - 1e-15 mass)
-        def _pois_pmf(lam: float, k_max: int = 40) -> List[float]:
+        # Exact dynamically-bounded Poisson convolution (> 1 - 1e-15 mass across lambda <= 25)
+        k_max = max(40, int(math.ceil(max(la, lb) + 10.0 * math.sqrt(max(la, lb)) + 15.0)))
+
+        def _pois_pmf(lam: float, limit: int) -> List[float]:
             out = [math.exp(-lam)]
-            for k in range(1, k_max + 1):
+            for k in range(1, limit + 1):
                 out.append(out[-1] * lam / float(k))
             return out
 
-        pa = _pois_pmf(la)
-        pb = _pois_pmf(lb)
+        pa = _pois_pmf(la, k_max)
+        pb = _pois_pmf(lb, k_max)
         p_tie = sum(pa[k] * pb[k] for k in range(len(pa)))
         p_reg_win = sum(pa[i] * pb[j] for i in range(len(pa)) for j in range(i))
         p_ot_incl = p_reg_win + p_ot * p_tie
@@ -858,26 +894,30 @@ class TailParlayAndClubFloorEngine:
         """
         p = _req_float("p_true", p_true, lo=1e-6, hi=1.0 - 1e-6)
         b = _req_float("b_net_odds", b_net_odds, strictly_pos=True)
-        f = _req_float("f_stake_frac", f_stake_frac, lo=1e-7, hi=0.999)
-        if p * b - (1.0 - p) <= 1e-12:
+        f = _req_float("f_stake_frac", f_stake_frac, strictly_pos=True, hi=0.999)
+        if p * b - (1.0 - p) <= 1e-15:
+            return 0.0
+
+        log_win = math.log1p(b * f)
+        log_loss = math.log1p(-f)
+        # Positive log-growth rate g(f) = p*ln(1+bf) + (1-p)*ln(1-f) > 0 is necessary & sufficient for r* > 0
+        if p * log_win + (1.0 - p) * log_loss <= 0.0:
             return 0.0
 
         def _mgf(r_val: float) -> float:
             try:
-                t1 = p * math.exp(-r_val * math.log(1.0 + b * f))
-                t2 = (1.0 - p) * math.exp(-r_val * math.log(1.0 - f))
-                return t1 + t2 - 1.0
+                return p * math.expm1(-r_val * log_win) + (1.0 - p) * math.expm1(-r_val * log_loss)
             except OverflowError:
                 return 1e9
 
-        # Derivative at r=0 is -p*ln(1+bf) - (1-p)*ln(1-f) = -g(f). Positive growth <=> g(f) > 0 <=> _mgf(eps) < 0.
-        if _mgf(1e-4) >= 0.0:
+        lo_r = 1e-8
+        if _mgf(lo_r) >= 0.0:
             return 0.0
 
-        lo_r, hi_r = 1e-4, 1.0
-        while _mgf(hi_r) < 0.0 and hi_r < 20_000.0:
+        hi_r = 1.0
+        while _mgf(hi_r) < 0.0 and hi_r < 1e7:
             hi_r *= 2.0
-        for _ in range(70):
+        for _ in range(80):
             mid = 0.5 * (lo_r + hi_r)
             if _mgf(mid) < 0.0:
                 lo_r = mid
@@ -925,40 +965,61 @@ class TailParlayAndClubFloorEngine:
         f_quarter_kelly = 0.25 * f_full_kelly
         b_odds = (1.0 - p_eff) / p_eff
 
+        # Parameter-uncertainty 0.5x edge haircut diagnostic (shrinks model edge halfway toward market ask)
+        p_t5_haircut = p_mkt + 0.5 * (p_t5 - p_mkt)
+        ev_haircut_ct = p_t5_haircut - p_eff
+        roi_haircut_pct = (ev_haircut_ct / p_eff) * 100.0
+        f_full_kelly_haircut = max(0.0, ev_haircut_ct / max(1e-9, 1.0 - p_eff))
+
         # Losing streak probabilities `(1 - p_t5)^N`
         streak_20_pct = ((1.0 - p_t5) ** 20) * 100.0
         streak_40_pct = ((1.0 - p_t5) ** 40) * 100.0
         streak_60_pct = ((1.0 - p_t5) ** 60) * 100.0
 
-        # Track 1 ($1,500, 20% soft DD -> alpha = 0.80) vs Track 2 ($25,000, $23,125 floor -> alpha = 0.925)
+        # Track 1 ($1,500, 20% soft DD -> alpha = 0.80) vs Track 2 ($25,000, $23,125 floor -> dynamic cushion)
+        is_club = w >= 15_000.0
         r_qk = cls.solve_discrete_lundberg_exponent(p_t5, b_odds, f_quarter_kelly) if f_quarter_kelly > 0 else 0.0
-        surplus_ratio = (cls.CLUB_MANDATE_USD - cls.CLUB_HARD_FLOOR_USD) / cls.CLUB_MANDATE_USD  # 0.075
-        f_surplus_qk = 0.25 * surplus_ratio * f_full_kelly  # 0.01875 * f*
+        if is_club:
+            club_cushion_usd = max(0.0, w - cls.CLUB_HARD_FLOOR_USD)
+            surplus_ratio = club_cushion_usd / w
+            alpha_club = min(1.0, cls.CLUB_HARD_FLOOR_USD / w)
+        else:
+            surplus_ratio = (cls.CLUB_MANDATE_USD - cls.CLUB_HARD_FLOOR_USD) / cls.CLUB_MANDATE_USD  # 0.075 reference
+            alpha_club = cls.CLUB_HARD_FLOOR_USD / cls.CLUB_MANDATE_USD  # 0.925 reference
+        f_surplus_qk = 0.25 * surplus_ratio * f_full_kelly
         r_surplus = cls.solve_discrete_lundberg_exponent(p_t5, b_odds, f_surplus_qk) if f_surplus_qk > 0 else 0.0
 
-        breach_t1_qk_pct = ((0.80 ** r_qk) * 100.0) if r_qk > 0 else (100.0 if ev_per_ct <= 0 else 0.0)
-        breach_club_naive_qk_pct = ((0.925 ** r_qk) * 100.0) if r_qk > 0 else (100.0 if ev_per_ct <= 0 else 0.0)
-        breach_club_surplus_qk_pct = ((0.925 ** r_surplus) * 100.0) if r_surplus > 0 else (100.0 if ev_per_ct <= 0 else 0.0)
+        # r == 0 implies certain barrier breach (alpha^0 = 100%), never 0.0%
+        breach_t1_qk_pct = ((0.80 ** r_qk) * 100.0) if r_qk > 0 else 100.0
+        breach_club_naive_qk_pct = ((alpha_club ** r_qk) * 100.0) if r_qk > 0 else 100.0
+        breach_club_surplus_qk_pct = (
+            100.0
+            if (is_club and w <= cls.CLUB_HARD_FLOOR_USD)
+            else (((alpha_club ** r_surplus) * 100.0) if r_surplus > 0 else 100.0)
+        )
 
         # Recommended dollar sizing for current `w`
-        is_club = w >= 15_000.0
         if ev_per_ct <= 0.0:
             rec_total_slate_usd = 0.0
             rec_per_leg_usd = 0.0
             verdict = "REJECT_NEGATIVE_EV_LOTTO_TRAP"
         elif is_club:
-            surplus_usd = max(0.0, w * 0.075)
-            rec_total_slate_usd = min(25.0, 0.25 * surplus_usd * f_full_kelly / max(1e-9, p_eff) * p_eff if False else 0.25 * surplus_usd * (f_full_kelly / max(1e-9, f_quarter_kelly)) * f_quarter_kelly)
-            # Exact Surplus Quarter-Kelly dollar stake = `0.25 * (0.075 * W) * f_full_kelly`
-            rec_total_slate_usd = min(25.0, w * f_surplus_qk)
-            rec_per_leg_usd = rec_total_slate_usd / float(k_corr)
-            verdict = "SURPLUS_QUARTER_KELLY_CLUSTER_CAPPED"
+            if w <= cls.CLUB_HARD_FLOOR_USD:
+                rec_total_slate_usd = 0.0
+                rec_per_leg_usd = 0.0
+                verdict = "CLUB_BELOW_23125_FLOOR_HALTED"
+            else:
+                rec_total_slate_usd = min(25.0, w * f_surplus_qk)
+                rec_per_leg_usd = rec_total_slate_usd / float(k_corr)
+                verdict = "SURPLUS_QUARTER_KELLY_CLUSTER_CAPPED"
         else:
             rec_total_slate_usd = min(w * 0.04, w * f_quarter_kelly)
             rec_per_leg_usd = rec_total_slate_usd / float(k_corr)
             verdict = "PERSONAL_QUARTER_KELLY_DIV_K_CLUSTER"
 
         if is_sports_parlay and michigan_resident:
+            rec_total_slate_usd = 0.0
+            rec_per_leg_usd = 0.0
             verdict = "MI_KALSHI_SPORTS_BLOCKED_OUT_OF_STATE_ONLY"
 
         return {
@@ -967,6 +1028,8 @@ class TailParlayAndClubFloorEngine:
                 if is_sports_parlay
                 else "[NON-SPORTS — MI LEGAL]"
             ),
+            "is_sports_parlay": bool(is_sports_parlay),
+            "is_combo_maker": bool(is_combo_maker),
             "leg_prob": round(p_leg, 4),
             "n_legs": n,
             "rho": round(r, 3),
@@ -978,6 +1041,10 @@ class TailParlayAndClubFloorEngine:
             "effective_cost_cents": round(p_eff * 100.0, 4),
             "ev_per_contract_cents": round(ev_per_ct * 100.0, 4),
             "roi_pct": round(roi_pct, 2),
+            "haircut_50pct_true_prob_cents": round(p_t5_haircut * 100.0, 4),
+            "haircut_50pct_ev_per_contract_cents": round(ev_haircut_ct * 100.0, 4),
+            "haircut_50pct_roi_pct": round(roi_haircut_pct, 2),
+            "haircut_50pct_full_kelly_pct": round(f_full_kelly_haircut * 100.0, 4),
             "full_kelly_pct": round(f_full_kelly * 100.0, 4),
             "quarter_kelly_pct": round(f_quarter_kelly * 100.0, 4),
             "surplus_club_kelly_pct": round(f_surplus_qk * 100.0, 4),
@@ -1061,7 +1128,22 @@ class TailParlayAndClubFloorEngine:
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-@functools.lru_cache(maxsize=32)
+@functools.lru_cache(maxsize=1)
+def _cached_static_alpha_sections() -> Dict[str, Any]:
+    """Computes parameter-independent strategy benchmarks, R2 diagnostics, canonical cases, and fee table once."""
+    return {
+        "s2": KalshiNetNewStrategiesEngine.evaluate_s_new_2_subpenny_tails(),
+        "s3": KalshiNetNewStrategiesEngine.evaluate_s_new_3_nonsports_mve_rfq(),
+        "s4": KalshiNetNewStrategiesEngine.evaluate_s_new_4_settlement_floor_float(),
+        "s5": KalshiNetNewStrategiesEngine.evaluate_s_new_5_collateral_apy_wedge(),
+        "s6": KalshiNetNewStrategiesEngine.evaluate_s_new_6_range_threshold_parity(),
+        "directional": DirectionalPredictionEvaluator.evaluate_directional_diagnostics(),
+        "canonical_cases": TailParlayAndClubFloorEngine.build_three_canonical_parlay_cases(),
+        "fee_table": KalshiExactFeeCalculator.build_verified_fee_schedule_table(),
+    }
+
+
+@functools.lru_cache(maxsize=64)
 def _cached_alpha_parlay_snapshot(
     bankroll_usd: float,
     leg_prob: float,
@@ -1070,16 +1152,13 @@ def _cached_alpha_parlay_snapshot(
     combo_ask_cents: float,
     k_cluster: int,
     michigan_resident: bool,
+    is_combo_maker: bool,
+    is_sports_parlay: bool,
 ) -> Dict[str, Any]:
+    static = _cached_static_alpha_sections()
     s1 = KalshiNetNewStrategiesEngine.evaluate_s_new_1_collateral_return(bankroll_usd=bankroll_usd)
-    s2 = KalshiNetNewStrategiesEngine.evaluate_s_new_2_subpenny_tails()
-    s3 = KalshiNetNewStrategiesEngine.evaluate_s_new_3_nonsports_mve_rfq()
-    s4 = KalshiNetNewStrategiesEngine.evaluate_s_new_4_settlement_floor_float()
-    s5 = KalshiNetNewStrategiesEngine.evaluate_s_new_5_collateral_apy_wedge()
-    s6 = KalshiNetNewStrategiesEngine.evaluate_s_new_6_range_threshold_parity()
     s7 = KalshiNetNewStrategiesEngine.evaluate_s_new_7_skellam_sports_hook(michigan_resident=michigan_resident)
 
-    directional = DirectionalPredictionEvaluator.evaluate_directional_diagnostics()
     custom_parlay = TailParlayAndClubFloorEngine.evaluate_tail_parlay_ticket(
         leg_prob=leg_prob,
         n_legs=n_legs,
@@ -1088,21 +1167,22 @@ def _cached_alpha_parlay_snapshot(
         contracts=100,
         bankroll_usd=bankroll_usd,
         k_cluster=k_cluster,
+        is_combo_maker=is_combo_maker,
         michigan_resident=michigan_resident,
-        is_sports_parlay=False,
+        is_sports_parlay=is_sports_parlay,
     )
-    canonical_cases = TailParlayAndClubFloorEngine.build_three_canonical_parlay_cases()
-    fee_table = KalshiExactFeeCalculator.build_verified_fee_schedule_table()
 
     return {
         "bankroll_usd": round(bankroll_usd, 2),
         "michigan_resident": bool(michigan_resident),
+        "is_combo_maker": bool(is_combo_maker),
+        "is_sports_parlay": bool(is_sports_parlay),
         "track_mode": "TRACK_2_MFAMS_CLUB_25K_FLOOR_23125" if bankroll_usd >= 15_000.0 else "TRACK_1_PERSONAL_HIGH_GROWTH",
-        "net_new_strategies": [s1, s2, s3, s4, s5, s6, s7],
-        "directional_evaluation": directional,
+        "net_new_strategies": [s1, static["s2"], static["s3"], static["s4"], static["s5"], static["s6"], s7],
+        "directional_evaluation": static["directional"],
         "interactive_parlay_ticket": custom_parlay,
-        "canonical_parlay_cases": canonical_cases,
-        "verified_fee_schedule": fee_table,
+        "canonical_parlay_cases": static["canonical_cases"],
+        "verified_fee_schedule": static["fee_table"],
     }
 
 
@@ -1115,13 +1195,17 @@ def build_default_kalshi_alpha_parlay_snapshot(
     combo_ask_cents: float = 2.30,
     k_cluster: int = 5,
     michigan_resident: bool = True,
+    is_combo_maker: bool = False,
+    is_sports_parlay: bool = False,
 ) -> Dict[str, Any]:
-    """Public entrypoint returning a fresh copy of the verified Kalshi New-Alpha & Parlay snapshot."""
+    """Public entrypoint returning a deep-copied fresh snapshot of the Kalshi New-Alpha & Parlay lab."""
     w = round(_req_float("bankroll_usd", bankroll_usd, lo=50.0, hi=10_000_000.0), 2)
     lp = round(_req_float("leg_prob", leg_prob, lo=0.01, hi=0.95), 4)
     nl = _req_int("n_legs", n_legs, lo=2, hi=6)
     rh = round(_req_float("rho", rho, lo=0.0, hi=0.95), 3)
     ask = round(_req_float("combo_ask_cents", combo_ask_cents, lo=0.1, hi=95.0), 3)
     kc = _req_int("k_cluster", k_cluster, lo=1, hi=50)
-    snap = _cached_alpha_parlay_snapshot(w, lp, nl, rh, ask, kc, bool(michigan_resident))
-    return dict(snap)
+    snap = _cached_alpha_parlay_snapshot(
+        w, lp, nl, rh, ask, kc, bool(michigan_resident), bool(is_combo_maker), bool(is_sports_parlay)
+    )
+    return copy.deepcopy(snap)

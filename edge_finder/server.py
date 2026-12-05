@@ -179,6 +179,7 @@ def create_cockpit_app(
     app = FastAPI(title="MFAMS Edge Finder Local Bridge", version="4.5.0")
     clients: Set[WebSocket] = set()
     compute_sem = asyncio.Semaphore(2)
+    parlay_compute_sem = asyncio.Semaphore(2)
     ws_broadcast_state: Dict[str, Any] = {"last_sec": 0.0, "pending": False}
     baseline_mid_by_key: Dict[str, float] = {}
 
@@ -925,16 +926,20 @@ def create_cockpit_app(
         combo_ask_cents: Optional[float] = None,
         k_cluster: Optional[float] = None,
         michigan_resident: bool = True,
+        is_combo_maker: bool = False,
+        is_sports_parlay: bool = False,
     ) -> JSONResponse:
         """Evaluates S-NEW-1..7 net-new Kalshi strategies, R2 Winner's Curse, and R3/R4 Student-t_5 tail parlays."""
-        safe_w = _clamp_range(bankroll_usd, 1_500.0, 50.0, 1_000_000.0)
-        safe_lp = _clamp_range(leg_prob, 0.15, 0.02, 0.90)
-        safe_nl = int(_clamp_range(n_legs, 2.0, 2.0, 5.0))
-        safe_rho = _clamp_range(rho, 0.60, 0.0, 0.92)
-        safe_ask = _clamp_range(combo_ask_cents, 2.30, 0.2, 90.0)
-        safe_k = int(_clamp_range(k_cluster, 5.0, 1.0, 30.0))
+        safe_w = _clamp_range(bankroll_usd, 1_500.0, 50.0, 10_000_000.0)
+        safe_lp = _clamp_range(leg_prob, 0.15, 0.01, 0.95)
+        safe_nl = int(round(_clamp_range(n_legs, 2.0, 2.0, 6.0)))
+        safe_rho = _clamp_range(rho, 0.60, 0.0, 0.95)
+        safe_ask = _clamp_range(combo_ask_cents, 2.30, 0.1, 95.0)
+        safe_k = int(round(_clamp_range(k_cluster, 5.0, 1.0, 50.0)))
         safe_mi = bool(michigan_resident)
-        if (safe_w, safe_lp, safe_nl, safe_rho, safe_ask, safe_k, safe_mi) == (
+        safe_cm = bool(is_combo_maker)
+        safe_sp = bool(is_sports_parlay)
+        if (safe_w, safe_lp, safe_nl, safe_rho, safe_ask, safe_k, safe_mi, safe_cm, safe_sp) == (
             1_500.0,
             0.15,
             2,
@@ -942,9 +947,15 @@ def create_cockpit_app(
             2.30,
             5,
             True,
+            False,
+            False,
         ):
             return JSONResponse(cached_default_alpha_parlays)
-        async with compute_sem:
+        try:
+            await asyncio.wait_for(parlay_compute_sem.acquire(), timeout=2.0)
+        except asyncio.TimeoutError:
+            return JSONResponse({"error": "parlay compute busy; retry shortly"}, status_code=503)
+        try:
             raw_ap = await asyncio.to_thread(
                 build_default_kalshi_alpha_parlay_snapshot,
                 safe_w,
@@ -954,7 +965,11 @@ def create_cockpit_app(
                 combo_ask_cents=safe_ask,
                 k_cluster=safe_k,
                 michigan_resident=safe_mi,
+                is_combo_maker=safe_cm,
+                is_sports_parlay=safe_sp,
             )
+        finally:
+            parlay_compute_sem.release()
         return JSONResponse(_to_json_safe(raw_ap))
 
     @app.get("/api/fastcore-bench")

@@ -166,6 +166,92 @@ class KalshiNewAlphaAndParlaysTests(unittest.TestCase):
         parsed = json.loads(cli.stdout)
         self.assertEqual(parsed["track_mode"], "TRACK_1_PERSONAL_HIGH_GROWTH")
 
+    def test_critic_hardening_edge_cases_and_invariants(self) -> None:
+        # 1. Tiny +EV Lundberg (0 < f_surplus_qk < 1e-7) must never raise ValueError or return 0% breach on r=0
+        tiny = TailParlayAndClubFloorEngine.evaluate_tail_parlay_ticket(
+            leg_prob=0.15, n_legs=2, rho=0.60, market_ask_cents=6.716, contracts=100, bankroll_usd=25_000.0
+        )
+        self.assertGreater(tiny["ev_per_contract_cents"], 0.0)
+        self.assertGreaterEqual(tiny["club_23125_floor_surplus_qk_breach_pct"], 0.0)
+        self.assertLessEqual(tiny["club_23125_floor_surplus_qk_breach_pct"], 100.0)
+
+        # 2. Skellam high-lambda (lambda=25.0) preserves full probability mass (2 * reg_win + tie == 100%)
+        s7_hi = KalshiNetNewStrategiesEngine.evaluate_s_new_7_skellam_sports_hook(lambda_a=25.0, lambda_b=25.0)
+        total_mass = 2.0 * s7_hi["skellam_reg_win_prob_pct"] + s7_hi["skellam_reg_tie_prob_pct"]
+        self.assertAlmostEqual(total_mass, 100.0, delta=0.02)
+
+        # 3. High rho=0.95 & n_legs=6 adaptive quadrature preserves monotone copula bounds
+        g6 = exact_equicorrelated_gaussian_copula_prob((0.15,) * 6, 0.95)
+        t6 = exact_equicorrelated_student_t5_copula_prob((0.15,) * 6, 0.95)
+        self.assertGreater(g6, 0.15 ** 6)
+        self.assertGreater(t6, g6)
+        self.assertLessEqual(t6, 0.15)
+
+        # 4. MI sports parlay MUST zero out recommended stakes ($0.00)
+        mi_sports = TailParlayAndClubFloorEngine.evaluate_tail_parlay_ticket(
+            leg_prob=0.15, n_legs=2, rho=0.60, market_ask_cents=2.30, bankroll_usd=1_500.0,
+            michigan_resident=True, is_sports_parlay=True
+        )
+        self.assertEqual(mi_sports["recommended_total_slate_stake_usd"], 0.0)
+        self.assertEqual(mi_sports["recommended_per_ticket_stake_usd"], 0.0)
+        self.assertEqual(mi_sports["verdict"], "MI_KALSHI_SPORTS_BLOCKED_OUT_OF_STATE_ONLY")
+
+        # 5. Club dynamic cushion halts at $0.00 when W <= $23,125
+        club_floor = TailParlayAndClubFloorEngine.evaluate_tail_parlay_ticket(
+            leg_prob=0.15, n_legs=2, rho=0.60, market_ask_cents=2.30, bankroll_usd=23_125.0
+        )
+        self.assertEqual(club_floor["recommended_total_slate_stake_usd"], 0.0)
+        self.assertEqual(club_floor["verdict"], "CLUB_BELOW_23125_FLOOR_HALTED")
+        self.assertEqual(club_floor["club_23125_floor_surplus_qk_breach_pct"], 100.0)
+
+        # 6. Combo maker (0.035) fee drag is ~50% of standard taker (0.070) + 0.5x haircut strictly lower
+        t_taker = TailParlayAndClubFloorEngine.evaluate_tail_parlay_ticket(
+            leg_prob=0.15, n_legs=2, rho=0.60, market_ask_cents=2.30, is_combo_maker=False
+        )
+        t_maker = TailParlayAndClubFloorEngine.evaluate_tail_parlay_ticket(
+            leg_prob=0.15, n_legs=2, rho=0.60, market_ask_cents=2.30, is_combo_maker=True
+        )
+        self.assertLess(t_maker["fee_drag_pct_of_stake"], t_taker["fee_drag_pct_of_stake"] * 0.6)
+        self.assertLess(t_taker["haircut_50pct_roi_pct"], t_taker["roi_pct"])
+
+        # 7. lru_cache mutation isolation via copy.deepcopy
+        snap1 = build_default_kalshi_alpha_parlay_snapshot(1_500.0)
+        snap1["net_new_strategies"].clear()
+        snap1["interactive_parlay_ticket"]["roi_pct"] = -999.0
+        snap2 = build_default_kalshi_alpha_parlay_snapshot(1_500.0)
+        self.assertEqual(len(snap2["net_new_strategies"]), 7)
+        self.assertGreater(snap2["interactive_parlay_ticket"]["roi_pct"], 100.0)
+
+        # 8. S-NEW-2 non-negative jump bound & large-contract ceil_centicent
+        s2_tight = KalshiNetNewStrategiesEngine.evaluate_s_new_2_subpenny_tails(
+            bid_cents=50.0, ask_cents=50.5, contracts=100, designated_maker_series=True
+        )
+        self.assertGreaterEqual(s2_tight["max_tolerable_jump_prob_pct"], 0.0)
+        self.assertAlmostEqual(KalshiExactFeeCalculator.fee_usd(0.50, 100_000, coeff=0.07), 1750.0, places=4)
+
+        # 9. API parity for new query params (is_combo_maker + is_sports_parlay MI block)
+        ui_path = REPO_ROOT / "ui" / "index.html"
+        bus = UnifiedEventBus()
+        store = LedgerStore(Path(":memory:"))
+        try:
+            app = create_cockpit_app(bus, store, ui_path)
+            client = TestClient(app)
+            resp = client.get(
+                "/api/kalshi-alpha-parlays?bankroll_usd=1500&leg_prob=0.15&n_legs=5&rho=0.60"
+                "&combo_ask_cents=2.30&k_cluster=10&is_combo_maker=true&is_sports_parlay=true&michigan_resident=true"
+            )
+            self.assertEqual(resp.status_code, 200)
+            payload = resp.json()
+            tkt = payload["interactive_parlay_ticket"]
+            self.assertEqual(tkt["n_legs"], 5)
+            self.assertEqual(tkt["k_cluster"], 10)
+            self.assertTrue(tkt["is_combo_maker"])
+            self.assertTrue(tkt["is_sports_parlay"])
+            self.assertEqual(tkt["recommended_total_slate_stake_usd"], 0.0)
+            self.assertEqual(tkt["verdict"], "MI_KALSHI_SPORTS_BLOCKED_OUT_OF_STATE_ONLY")
+        finally:
+            store.close()
+
 
 if __name__ == "__main__":
     unittest.main()

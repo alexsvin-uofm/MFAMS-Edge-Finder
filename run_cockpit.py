@@ -984,10 +984,12 @@ def main() -> None:
         help="Active track bankroll in USD (e.g. 1500 personal vs 25000 MFAMS club)",
     )
     p_kp.add_argument("--leg-prob", type=float, default=0.15, help="Per-leg true marginal probability (default: 0.15)")
-    p_kp.add_argument("--n-legs", type=int, default=2, help="Number of combo legs 2..5 (default: 2)")
+    p_kp.add_argument("--n-legs", type=int, default=2, help="Number of combo legs 2..6 (default: 2)")
     p_kp.add_argument("--rho", type=float, default=0.60, help="Latent copula correlation 0..0.95 (default: 0.60)")
     p_kp.add_argument("--ask-cents", type=float, default=2.30, help="Market combo ask in cents (default: 2.30)")
-    p_kp.add_argument("--k-cluster", type=int, default=5, help="Correlated-slate ticket count (default: 5)")
+    p_kp.add_argument("--k-cluster", type=int, default=5, help="Correlated-slate ticket count 1..50 (default: 5)")
+    p_kp.add_argument("--combo-maker", action="store_true", help="Price with 0.035 un-rebated combo maker fee")
+    p_kp.add_argument("--sports-parlay", action="store_true", help="Tag parlay as Kalshi sports combo (blocked $0 in MI)")
     p_kp.add_argument("--non-michigan", action="store_true", help="Unlock out-of-state Kalshi sports tag")
     p_kp.add_argument("--json", action="store_true", help="Emit strict JSON output")
 
@@ -1817,6 +1819,8 @@ def main() -> None:
             combo_ask_cents=args.ask_cents,
             k_cluster=args.k_cluster,
             michigan_resident=not args.non_michigan,
+            is_combo_maker=args.combo_maker,
+            is_sports_parlay=args.sports_parlay,
         )
         if args.json:
             print(json.dumps(snap, indent=2, allow_nan=False))
