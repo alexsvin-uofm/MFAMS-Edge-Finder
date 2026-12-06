@@ -1,0 +1,30 @@
+# cat ANALYSIS.md
+
+echo "=== 1. SAMPLE CLEANING ==="
+cat reproduced/cleaning.json
+echo ""
+
+echo "=== 2. OPPORTUNITY FUNNEL ==="
+column -s, -t < reproduced/funnel.csv
+echo ""
+
+echo "=== 3. BACKTEST MODEL SUMMARY ==="
+column -s, -t < reproduced/model_summary.csv
+echo ""
+
+echo "=== 4. P&L BY MONTH & KALSHI VOLUME ==="
+column -s, -t < reproduced/pnl_by_month.csv
+echo ""
+column -s, -t < reproduced/pnl_by_kalshi_volume.csv
+echo ""
+
+echo "=== 5. LEAD-LAG PRICE DISCOVERY ==="
+column -s, -t < reproduced/lead_lag_summary.csv
+echo ""
+column -s, -t < reproduced/lead_lag_equal_game_weight.csv
+echo ""
+
+echo "=== 6. STRESS TESTS ==="
+column -s, -t < reproduced/trade_backed_cost_stress.csv
+echo ""
+column -s, -t < reproduced/trade_backed_size_stress.csv

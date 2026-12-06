@@ -1,0 +1,6 @@
+stage,episodes,fraction_of_all
+All gross gaps >= 1c,73367,1.0
+Ever net positive,38704,0.527539629533714
+Continuously positive 1m after first positive,21989,0.29971240475963307
+Continuously positive 2m after first positive,16891,0.23022612346150176
+Continuously positive 5m after first positive,11397,0.1553423201166737

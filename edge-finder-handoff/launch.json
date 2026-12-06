@@ -1,0 +1,100 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "0 unit tests",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "unittest",
+      "args": [
+        "test_backtest",
+        "-v"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "1 backtest",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/backtest.py",
+      "args": [
+        "--data",
+        "${env:HOME}/Downloads/data",
+        "--out",
+        "reproduced",
+        "--workers",
+        "4"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "2 handoff_benchmark (legacy, flat fee)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/handoff_benchmark.py",
+      "args": [
+        "--data",
+        "${env:HOME}/Downloads/data",
+        "--results",
+        "reproduced",
+        "--workers",
+        "4"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "3 sensitivity",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/sensitivity.py",
+      "args": [
+        "--results",
+        "reproduced"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "4 validate_results",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/validate_results.py",
+      "args": [
+        "--results",
+        "reproduced"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "5 verify_trade_evidence",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/verify_trade_evidence.py",
+      "args": [
+        "--data",
+        "${env:HOME}/Downloads/data",
+        "--results",
+        "reproduced",
+        "--workers",
+        "4"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "6 find_arbs (live snapshots)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/find_arbs.py",
+      "args": [
+        "${env:HOME}/Downloads/data"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}

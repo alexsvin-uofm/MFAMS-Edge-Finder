@@ -1,0 +1,19 @@
+{
+  "causal_games_scanned": 5415,
+  "comparable_legacy_games": 5415,
+  "matching_legacy_counts": 5415,
+  "raw_3c_episodes": 18463,
+  "legacy_3c_episodes": 18463,
+  "trade_rows": 40027,
+  "episode_rows": 73343,
+  "error_games": 0,
+  "failed_trade_reads": 0,
+  "csv_checks": "PASS",
+  "legacy_peak_games": 2627,
+  "legacy_peak_mismatches": 0,
+  "legacy_peak_rows_checked": 18463,
+  "trade_backed_print_evidence_verified": 755,
+  "trade_backed_distinct_games_verified": 518,
+  "archive_tar_listing_exit_code": 0,
+  "raw_reader": "narrow Snappy/flat Parquet fallback; checked row counts, null counts, numeric extrema against metadata; exact 3c reproduction"
+}
