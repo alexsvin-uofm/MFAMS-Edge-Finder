@@ -1,0 +1,11 @@
+{
+  "original_games": 6103,
+  "clean_games": 5451,
+  "original_episodes": 21298,
+  "clean_legacy_episodes": 18480,
+  "clean_legacy_scanned_games": 5449,
+  "clean_legacy_games_with_gaps": 2630,
+  "duplicate_pm_rows": 2,
+  "missing_or_bad_price_file_games": 2,
+  "analysis_candidates": 5447
+}

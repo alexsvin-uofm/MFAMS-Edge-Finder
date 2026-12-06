@@ -1,0 +1,12 @@
+{
+  "causal_games_scanned": 5417,
+  "comparable_legacy_games": 5417,
+  "matching_legacy_counts": 5417,
+  "raw_3c_episodes": 18467,
+  "legacy_3c_episodes": 18467,
+  "trade_rows": 62453,
+  "episode_rows": 73367,
+  "error_games": 0,
+  "failed_trade_reads": 0,
+  "csv_checks": "PASS"
+}
