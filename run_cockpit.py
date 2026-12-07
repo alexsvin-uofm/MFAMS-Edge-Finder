@@ -128,6 +128,9 @@ from edge_finder.fastcore_bridge import benchmark_fastcore
 from edge_finder.fast_track_wealth import build_default_fast_track_snapshot
 from edge_finder.hist_backfill import HistoricalBackfiller
 from edge_finder.mgcb_ev_session_scanner import build_default_mgcb_scanner_snapshot
+from edge_finder.ml_alpha_models import build_default_ml_alpha_snapshot
+from edge_finder.ncaab_and_transcript_feeds import build_default_ncaab_and_transcript_snapshot
+from edge_finder.polymarket_whale_crossfire import build_default_whale_crossfire_snapshot
 from edge_finder.kalshi_executor import (
     KalshiEnvironment,
     KalshiExecutionClient,
@@ -1048,6 +1051,24 @@ def main() -> None:
     )
     p_cat.add_argument("--json", action="store_true", help="Emit strict JSON output")
 
+    p_wc = sub.add_parser(
+        "whale-crossfire",
+        help="Run AL-01 Polygon/Polymarket fresh-wallet sweep radar -> Kalshi cross-fire snapshot",
+    )
+    p_wc.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
+    p_nt = sub.add_parser(
+        "ncaab-transcripts",
+        help="Run OR-02 keyless ESPN/NCAA clock feed & OR-03 12-quarter earnings base-rate snapshot",
+    )
+    p_nt.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
+    p_ml = sub.add_parser(
+        "ml-alpha",
+        help="Run AL-03..AL-06 statistical/ML alpha models (Weather EMOS, CEO Habit, Poll/IRT, Spatial GP/RAPM)",
+    )
+    p_ml.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
     args = parser.parse_args()
 
     if args.cmd == "allocate":
@@ -1957,6 +1978,27 @@ def main() -> None:
             print(json.dumps(snap, indent=2, allow_nan=False))
         else:
             print("=== FT-03 SEC EDGAR / SCOTUS / EIA CATALYST -> KALSHI IOC <= 60c SNIPER ===")
+            print(json.dumps(snap, indent=2, allow_nan=False))
+    elif args.cmd == "whale-crossfire":
+        snap = build_default_whale_crossfire_snapshot()
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            print("=== AL-01 POLYMARKET FRESH-WALLET SWEEP RADAR -> KALSHI CROSS-FIRE ===")
+            print(json.dumps(snap, indent=2, allow_nan=False))
+    elif args.cmd == "ncaab-transcripts":
+        snap = build_default_ncaab_and_transcript_snapshot()
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            print("=== OR-02 ESPN/NCAA CLOCK FEED & OR-03 12Q EARNINGS BASE-RATE STORE ===")
+            print(json.dumps(snap, indent=2, allow_nan=False))
+    elif args.cmd == "ml-alpha":
+        snap = build_default_ml_alpha_snapshot()
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            print("=== AL-03..AL-06 STATISTICAL / ML ALPHA MODELS SNAPSHOT ===")
             print(json.dumps(snap, indent=2, allow_nan=False))
 
 

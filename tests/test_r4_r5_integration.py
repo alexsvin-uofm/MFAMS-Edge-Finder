@@ -386,7 +386,7 @@ class R4R5IntegrationTests(unittest.TestCase):
                     with redirect_stdout(buf_list):
                         run_cockpit.main()
             self.assertEqual(len(captured_parsers), 1)
-            self.assertEqual(len(captured_parsers[0].choices), 28)
+            self.assertEqual(len(captured_parsers[0].choices), 31)
             listed = json.loads(buf_list.getvalue())
             self.assertEqual(listed["count"], 2)
 
@@ -462,7 +462,28 @@ class R4R5IntegrationTests(unittest.TestCase):
             self.assertEqual(bp2_dst.read_bytes(), bp2_src.read_bytes())
 
         backlog = (REPO_ROOT / "TO_BE_IMPLEMENTED.md").read_text(encoding="utf-8")
-        for checked_id in ("FT-01", "FT-03", "OR-01", "OR-04", "DX-01", "DX-03", "AL-02", "AL-07", "AL-08"):
+        for checked_id in (
+            "FT-01",
+            "FT-03",
+            "OR-01",
+            "OR-02",
+            "OR-03",
+            "OR-04",
+            "DX-01",
+            "DX-03",
+            "AL-01",
+            "AL-02",
+            "AL-03",
+            "AL-04",
+            "AL-05",
+            "AL-06",
+            "AL-07",
+            "AL-08",
+            "EQ-02",
+            "EQ-03",
+            "EQ-04",
+            "EQ-06",
+        ):
             self.assertRegex(
                 backlog,
                 rf"(?m)^- \[x\] \*\*`{re.escape(checked_id)}`",
@@ -470,15 +491,8 @@ class R4R5IntegrationTests(unittest.TestCase):
             )
         for unchecked_id in (
             "FT-02",
-            "OR-02",
-            "OR-03",
             "OR-05",
             "DX-02",
-            "AL-01",
-            "AL-03",
-            "AL-04",
-            "AL-05",
-            "AL-06",
             "EQ-01",
             "OP-01",
         ):

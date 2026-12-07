@@ -53,9 +53,12 @@ from .liquidity_pool import LiquidityPoolArchitect
 from .market_scanner import build_default_scanner_snapshot
 from .mgcb_ev_session_scanner import build_default_mgcb_scanner_snapshot
 from .microstructure_toxicity import build_default_toxicity_snapshot
+from .ml_alpha_models import build_default_ml_alpha_snapshot
 from .models import FeeEngine, LiquidityRole, PromotionStage, Venue, monotonic_epoch_ns
+from .ncaab_and_transcript_feeds import build_default_ncaab_and_transcript_snapshot
 from .orderbook import CrossVenueBookPair
 from .parlay_pricer import ParlayCorrelationPricer, ParlayLeg
+from .polymarket_whale_crossfire import build_default_whale_crossfire_snapshot
 from .risk_guardian import RiskGuardian
 from .security_guard import (
     SECURITY_RESPONSE_HEADERS,
@@ -1017,6 +1020,27 @@ def create_cockpit_app(
         """Evaluates FT-03 SEC EDGAR / SCOTUS / EIA catalyst parsers and Kalshi IOC <= 60c sniper plans."""
         async with compute_sem:
             snap = await asyncio.to_thread(build_default_catalyst_sniper_snapshot)
+        return JSONResponse(_to_json_safe(snap))
+
+    @app.get("/api/whale-crossfire")
+    async def get_whale_crossfire() -> JSONResponse:
+        """Evaluates AL-01 Polygon/Polymarket fresh-wallet sweep radar and Kalshi cross-fire alerts."""
+        async with compute_sem:
+            snap = await asyncio.to_thread(build_default_whale_crossfire_snapshot)
+        return JSONResponse(_to_json_safe(snap))
+
+    @app.get("/api/ncaab-transcripts")
+    async def get_ncaab_transcripts() -> JSONResponse:
+        """Evaluates OR-02 keyless ESPN/NCAA clock feed and OR-03 12-quarter earnings base-rate store."""
+        async with compute_sem:
+            snap = await asyncio.to_thread(build_default_ncaab_and_transcript_snapshot)
+        return JSONResponse(_to_json_safe(snap))
+
+    @app.get("/api/ml-alpha")
+    async def get_ml_alpha() -> JSONResponse:
+        """Evaluates AL-03..AL-06 statistical/ML alpha models (Weather EMOS, CEO Habit/Contagion, Poll/IRT, GP/RAPM)."""
+        async with compute_sem:
+            snap = await asyncio.to_thread(build_default_ml_alpha_snapshot)
         return JSONResponse(_to_json_safe(snap))
 
     @app.get("/api/fastcore-bench")
