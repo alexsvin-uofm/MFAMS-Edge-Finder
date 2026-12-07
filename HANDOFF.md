@@ -16,11 +16,11 @@
 
 ## 2. Two-Repository & Artifact Map
 
-| Asset | Path / Location | Current State (`2026-12-04`) |
+| Asset | Path / Location | Current State (`2026-12-07`) |
 | :--- | :--- | :--- |
-| **Project 1: Prediction Markets** (`Port 8000`, `v4.5` + Fast-Track) | `C:\Users\alexa\MFAMS-Edge-Finder` | **100% synced on GitHub** (`https://github.com/alexsvin-uofm/MFAMS-Edge-Finder.git`, `main`, GitHub Actions CI green). Virtualenv: `.\.venv\Scripts\python.exe`. Desktop shortcut: `C:\Users\alexa\OneDrive\Desktop\MFAMS Edge Finder (Prediction Markets).lnk` -> `C:\Users\alexa\.gemini\antigravity\scratch\mfams-launchers\launch_prediction_markets.ps1`. |
-| **Project 2: Stocks, ETFs, Options & Futures** (`Port 8001`, `v3.5`) | `C:\Users\alexa\.gemini\antigravity\scratch\MFAMS-Equities-Desk` | **Code-complete locally (`10` test suites, `9` Rust kernels, `20` sleeves `P2-01..P2-20`), NOT initialized in Git yet** (`DX-02` in `TO_BE_IMPLEMENTED.md`). |
-| **Master Backlog Checklist** | `C:\Users\alexa\MFAMS-Edge-Finder\TO_BE_IMPLEMENTED.md` | Living checklist of every unimplemented scraper, teammate loader, ML model, broker connector, and rollout step (`FT-01..03`, `OR-01..05`, `DX-01..03`, `AL-01..08`, `EQ-01..06`, `OP-01..05`). |
+| **Project 1: Prediction Markets** (`Port 8000`, `v4.5` + Fast-Track + Waves 1–5) | `C:\Users\alexa\MFAMS-Edge-Finder` | **100% synced on GitHub** (`https://github.com/alexsvin-uofm/MFAMS-Edge-Finder.git`, `main`, CI & hostile-critic hardened). All `FT-01..03`, `OR-01..05`, `DX-01`, `DX-03`, and `AL-01..08` engines, API routes, CLI subcommands, and offline test suites are implemented & verified. Virtualenv: `.\.venv\Scripts\python.exe`. Desktop shortcut: `C:\Users\alexa\OneDrive\Desktop\MFAMS Edge Finder (Prediction Markets).lnk` -> `C:\Users\alexa\.gemini\antigravity\scratch\mfams-launchers\launch_prediction_markets.ps1`. |
+| **Project 2: Stocks, ETFs, Options & Futures** (`Port 8001`, `v3.5` + `EQ-01..06`) | `C:\Users\alexa\.gemini\antigravity\scratch\MFAMS-Equities-Desk` | **Initialized on local Git `main` (`83b7975`) with GitHub Actions CI (`95/95` tests passing, 0 failures, critic-hardened)**; all `EQ-01..06` engines (`IBKR` `§1256` + CME futures, `5m ORB`, Leveraged-ETF rebalance, `F-1` blacklist & 4-Lock squeeze, 4-stage Fundamental Catalyst Swarm, `MOC`/tax-loss overlay) complete. Only remote GitHub repo push (`DX-02`) remains. |
+| **Master Backlog Checklist** | `C:\Users\alexa\MFAMS-Edge-Finder\TO_BE_IMPLEMENTED.md` | **24/24 software items checked `[x]`** (`FT-01..03`, `OR-01..05`, `DX-01`, `DX-03`, `AL-01..08`, `EQ-01..06`); only `DX-02` remote push + physical/account ops (`OP-01..05`) remain. |
 | **Prior Chat Artifacts** *(Conv `f09c63fd-6a57-4c09-b04d-22a2ca0bbc02`)* | `C:\Users\alexa\.gemini\antigravity\brain\f09c63fd-6a57-4c09-b04d-22a2ca0bbc02\` | `fast_wealth_optimal_strategy_blueprint.md`, `mfams_dual_desk_strategy_catalog.md`, `mfams_master_roadmap.md`, `overnight_critic_engineering_log.md`, `to_be_implemented.md`. |
 
 ---

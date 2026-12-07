@@ -1473,7 +1473,34 @@ class CryptoLiquidationCascadeEngine:
 
     def ingest_force_order(self, event: ForcedLiquidationPrint | Mapping[str, Any]) -> ForcedLiquidationPrint:
         """Ingests a single Binance `@forceOrder` event into the rolling window."""
-        parsed = event if isinstance(event, ForcedLiquidationPrint) else parse_binance_force_order(event)
+        if isinstance(event, ForcedLiquidationPrint):
+            sym = _require_nonempty_str(event.symbol, "event.symbol").upper()
+            ts_ms = _require_int(event.timestamp_ms, "event.timestamp_ms", min_val=1)
+            price = _require_finite_float(event.price, "event.price", min_val=1e-9, max_val=1e9)
+            qty = _require_finite_float(event.quantity, "event.quantity", min_val=1e-9, max_val=1e12)
+            notional = _require_finite_float(event.notional_usd, "event.notional_usd", min_val=0.0, max_val=1e14)
+            liq_side = _require_nonempty_str(event.liquidated_side, "event.liquidated_side").upper()
+            if liq_side not in ("LONG", "SHORT"):
+                raise ValueError(f"event.liquidated_side must be 'LONG' or 'SHORT', got {liq_side!r}")
+            ord_side = _require_nonempty_str(event.order_side, "event.order_side").upper()
+            if ord_side not in ("BUY", "SELL"):
+                raise ValueError(f"event.order_side must be 'BUY' or 'SELL', got {ord_side!r}")
+            parsed = ForcedLiquidationPrint(
+                symbol=sym,
+                timestamp_ms=ts_ms,
+                liquidated_side=liq_side,
+                order_side=ord_side,
+                price=price,
+                quantity=qty,
+                notional_usd=notional,
+                source=str(event.source or "binance_forceOrder"),
+            )
+        else:
+            parsed = parse_binance_force_order(event)
+
+        if parsed.symbol != self.symbol:
+            return parsed
+
         self._prints.append(parsed)
         self._prune(parsed.timestamp_ms)
         return parsed
@@ -1498,8 +1525,7 @@ class CryptoLiquidationCascadeEngine:
 
     def _prune(self, now_ms: int) -> None:
         cutoff_ms = now_ms - int(round(self.window_sec * 1000.0))
-        while self._prints and self._prints[0].timestamp_ms < cutoff_ms:
-            self._prints.popleft()
+        self._prints = deque(p for p in self._prints if p.timestamp_ms >= cutoff_ms)
 
     def evaluate(
         self,

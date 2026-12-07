@@ -47,22 +47,43 @@ RESALE_WINDOW_MAX_SECONDS: int = 30
 
 _SPORTS_TICKER_PREFIXES: Tuple[str, ...] = (
     "KXNBA",
+    "KXWNBA",
     "KXNFL",
     "KXMLB",
     "KXNHL",
+    "KXNCAA",
+    "KXNCAAB",
+    "KXNCAAH",
     "KXNCAAMB",
     "KXNCAAWB",
     "KXNCAAF",
+    "KXCBB",
+    "KXCFB",
     "KXSOCCER",
+    "KXMLS",
     "KXEPL",
     "KXUCL",
+    "KXFIFA",
     "KXPGA",
     "KXUFC",
+    "KXBOXING",
     "KXTENNIS",
+    "KXATP",
+    "KXWTA",
     "KXF1",
     "KXNASCAR",
+    "KXINDYCAR",
+    "KXCRICKET",
+    "KXRUGBY",
+    "KXOLYMPIC",
+    "KXSB",
     "KXMVE",
     "KXSPORTS",
+)
+
+_SPORTS_TITLE_RE = re.compile(
+    r"\b(nba|wnba|nfl|mlb|nhl|ncaa|mls|epl|ucl|pga|ufc|atp|wta|f1|nascar|fifa|super bowl|world series|stanley cup|march madness)\b",
+    re.IGNORECASE,
 )
 
 _SPORTS_CATEGORY_TOKENS: Tuple[str, ...] = (
@@ -110,11 +131,7 @@ def is_sports_kalshi_contract(
     cat_low = (category or "").strip().lower()
     if any(tok in cat_low for tok in _SPORTS_CATEGORY_TOKENS):
         return True
-    title_low = (title or "").strip().lower()
-    if any(
-        kw in title_low
-        for kw in ("nba ", "nfl ", "mlb ", "nhl ", "ncaa ", "super bowl", "world series", "stanley cup")
-    ):
+    if _SPORTS_TITLE_RE.search(title or ""):
         return True
     return False
 
@@ -373,14 +390,18 @@ def parse_scotus_syllabus(
     # Search preferentially in the trailing disposition / "Held:" section
     holding_direction = "UNKNOWN"
     disposition_phrase = ""
-    # Check from the end of the syllabus first (SCOTUS syllabi end with disposition e.g. "Reversed and remanded.")
+    # Collect ALL matches in tail_window (fallback to full text only if none) and pick terminal match
     tail_window = text[-350:]
+    matches: List[Tuple[int, str, str]] = []
     for label, pat in _SCOTUS_HOLDING_PATTERNS:
-        m = pat.search(tail_window) or pat.search(text)
-        if m:
-            holding_direction = label
-            disposition_phrase = m.group(0)
-            break
+        for m in pat.finditer(tail_window):
+            matches.append((m.end(), label, m.group(0)))
+    if not matches:
+        for label, pat in _SCOTUS_HOLDING_PATTERNS:
+            for m in pat.finditer(text):
+                matches.append((m.end(), label, m.group(0)))
+    if matches:
+        _, holding_direction, disposition_phrase = max(matches, key=lambda item: item[0])
 
     expected_norm = (expected_yes_holding or "REVERSED").strip().upper()
     if holding_direction == "UNKNOWN":

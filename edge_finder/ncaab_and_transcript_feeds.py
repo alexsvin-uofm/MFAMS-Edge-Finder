@@ -737,14 +737,17 @@ class EarningsBaseRateStore:
         """Bulk upserts historical quarter observation dicts."""
         count = 0
         for row in rows:
+            raw_prep = row.get("exec_prepared_count", 0)
+            raw_eqa = row.get("exec_qa_count", 0)
+            raw_aqa = row.get("analyst_qa_count", 0)
             self.record_quarter(
                 ticker=str(row["ticker"]),
                 phrase=str(row["phrase"]),
                 quarter=str(row["quarter"]),
                 mentioned=row.get("mentioned"),
-                exec_prepared_count=int(row.get("exec_prepared_count", 0)),
-                exec_qa_count=int(row.get("exec_qa_count", 0)),
-                analyst_qa_count=int(row.get("analyst_qa_count", 0)),
+                exec_prepared_count=raw_prep if isinstance(raw_prep, bool) else int(raw_prep),
+                exec_qa_count=raw_eqa if isinstance(raw_eqa, bool) else int(raw_eqa),
+                analyst_qa_count=raw_aqa if isinstance(raw_aqa, bool) else int(raw_aqa),
                 call_date=str(row.get("call_date", "")),
             )
             count += 1

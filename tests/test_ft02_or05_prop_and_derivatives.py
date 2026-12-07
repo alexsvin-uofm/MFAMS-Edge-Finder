@@ -336,6 +336,60 @@ class TestFt02PropOrbCopyRouter(unittest.TestCase):
         self.assertEqual(snap["fleet_summary"]["total_accounts"], 8)
         self.assertEqual(snap["fleet_summary"]["routed_accounts"], 8)
 
+    def test_consistency_tp_tick_floor_blocks_sub_tick_headroom_and_guards_bracket(self) -> None:
+        sig = PropOrb15mSignalEngine.evaluate_15m_orb(
+            symbol="MNQ",
+            or_high=21_478.0,
+            or_low=21_432.0,
+            current_price=21_485.5,
+            atr_14d=165.0,
+            or_volume=14_000.0,
+            avg_15m_volume=10_000.0,
+        )
+        # Headroom = $0.25 (< 1 MNQ tick $0.50) -> must return BLOCKED_DAILY_CONSISTENCY_CAP
+        tight_acct = PropAccountConfig(
+            account_id="TS-TIGHT-01",
+            firm="topstep",
+            router_protocol="PROJECTX",
+            regime="COMBINE",
+            profit_target_usd=6_000.0,
+            realized_pnl_today_usd=2_999.75,
+        )
+        # Headroom = $10.25 -> floored TP ticks cannot exceed $10.25
+        floor_acct = PropAccountConfig(
+            account_id="MFFU-FLOOR-01",
+            firm="myfundedfutures",
+            router_protocol="CROSSTRADE",
+            regime="COMBINE",
+            profit_target_usd=6_000.0,
+            realized_pnl_today_usd=2_989.75,
+        )
+        router = PropOrbCopyRouter(accounts=(tight_acct, floor_acct))
+        res = router.route_signal(sig, now_ts_utc=1_765_120_800.0, env={}, hostname="local-pc")
+        self.assertEqual(res["fleet_summary"]["topstep_accounts"], 1)
+        self.assertEqual(res["fleet_summary"]["mffu_accounts"], 1)
+        by_id = {d["account_id"]: d for d in res["account_decisions"]}
+        self.assertEqual(by_id["TS-TIGHT-01"]["status"], "BLOCKED_DAILY_CONSISTENCY_CAP")
+        self.assertFalse(by_id["TS-TIGHT-01"]["routed"])
+        self.assertTrue(by_id["MFFU-FLOOR-01"]["routed"])
+        tp_px = by_id["MFFU-FLOOR-01"]["oco_payload"]["takeProfitOrder"]["limitPrice"]
+        qty = by_id["MFFU-FLOOR-01"]["contracts"]
+        projected_tp_usd = qty * (tp_px - sig.entry_price) * 2.0  # MNQ $2/pt
+        self.assertLessEqual(projected_tp_usd, 10.25 + 1e-6)
+
+        # Non-positive bracket price must raise ValueError
+        with self.assertRaises(ValueError):
+            PropOrb15mSignalEngine.evaluate_15m_orb(
+                symbol="MNQ",
+                or_high=10.0,
+                or_low=5.0,
+                current_price=12.0,
+                atr_14d=100.0,
+                or_volume=10_000.0,
+                avg_15m_volume=8_000.0,
+                stop_atr_mult=0.5,
+            )
+
 
 class TestOr05CboeCmeFeeds(unittest.TestCase):
     def test_spxw_json_and_csv_parsers_digitals_and_kxinx_bridge(self) -> None:
@@ -387,6 +441,57 @@ class TestOr05CboeCmeFeeds(unittest.TestCase):
         self.assertEqual(csv_chain.skipped_invalid_rows, 1)
         self.assertAlmostEqual(csv_chain.calls_by_strike[6000.0].iv or 0.0, 0.16, places=6)
 
+        # Bool dealer_net_gex_usd_per_1pct rejected
+        with self.assertRaises(ValueError):
+            bridge_spxw_chain_to_kxinx(
+                chain,
+                target_strike=6000.0,
+                dk=5.0,
+                kalshi_yes_bid_cents=47.0,
+                kalshi_yes_ask_cents=49.0,
+                dealer_net_gex_usd_per_1pct=True,  # type: ignore[arg-type]
+            )
+
+    def test_spxw_multi_expiry_filters_earliest_and_digitals_require_symmetry(self) -> None:
+        multi_exp = {
+            "data": {
+                "current_price": 6000.0,
+                "options": [
+                    # Earliest expiry 261207
+                    {"option": "SPXW261207C05995000", "bid": 12.40, "ask": 12.80, "iv": 0.16},
+                    {"option": "SPXW261207C06000000", "bid": 9.50, "ask": 9.90, "iv": 0.16},
+                    {"option": "SPXW261207C06005000", "bid": 7.10, "ask": 7.50, "iv": 0.16},
+                    {"option": "SPXW261207C06015000", "bid": 3.00, "ask": 3.40, "iv": 0.16},
+                    # Later expiry 261214 with higher prices that must NOT overwrite 261207
+                    {"option": "SPXW261214C06000000", "bid": 40.00, "ask": 42.00, "iv": 0.20},
+                ],
+            }
+        }
+        snap = parse_cboe_spxw_json(multi_exp)
+        self.assertEqual(snap.expiration_yymmdd, "261207")
+        self.assertAlmostEqual(snap.calls_by_strike[6000.0].mid, 9.70, places=6)
+
+        # dk=None skips asymmetric center 6005 (5995..6000..6005 is symmetric; 6000..6005..6015 is asymmetric)
+        digs = extract_spxw_call_spread_digitals(snap, dk=None)
+        self.assertEqual([d.strike for d in digs], [6000.0])
+
+        # monotone_ok checks undiscounted probability <= 1.0
+        high_r_chain = parse_cboe_spxw_json(
+            {
+                "data": {
+                    "current_price": 6000.0,
+                    "options": [
+                        {"option": "SPXW261207C05995000", "bid": 20.00, "ask": 20.00, "iv": 0.16},
+                        {"option": "SPXW261207C06000000", "bid": 15.00, "ask": 15.00, "iv": 0.16},
+                        {"option": "SPXW261207C06005000", "bid": 10.10, "ask": 10.10, "iv": 0.16},
+                    ],
+                }
+            }
+        )
+        # raw_p = (20.0 - 10.1) / 10 = 0.99; exp(0.10 * 1.0) * 0.99 > 1.0 -> monotone_ok=False
+        dig_over = extract_spxw_call_spread_digitals(high_r_chain, dk=5.0, risk_free_rate=0.10, time_years=1.0)
+        self.assertFalse(dig_over[0].monotone_ok)
+
     def test_cme_zq_json_and_csv_parsers_and_kxfed_bridge(self) -> None:
         raw_zq = {
             "quotes": [
@@ -428,6 +533,19 @@ class TestOr05CboeCmeFeeds(unittest.TestCase):
         self.assertEqual(len(csv_quotes), 1)
         self.assertEqual(csv_skipped, 1)
         self.assertAlmostEqual(csv_quotes[0].implied_effr_pct, 4.42, places=6)
+
+        # Case-insensitive CSV headers + individual bid/ask range validation (0 < bid <= ask <= 100)
+        mixed_csv = (
+            "QuoteCode,ExpirationMonth,Bid,ASK,Volume\n"
+            "ZQZ26,DEC 2026,95.575,95.585,18420\n"
+            "ZQBAD1,JAN 2027,0.0,95.50,100\n"
+            "ZQBAD2,FEB 2027,95.50,101.0,100\n"
+            "ZQBAD3,MAR 2027,96.00,95.50,100\n"
+        )
+        mixed_quotes, mixed_skipped = parse_cme_zq_quotes_csv(mixed_csv)
+        self.assertEqual(len(mixed_quotes), 1)
+        self.assertEqual(mixed_skipped, 3)
+        self.assertEqual(mixed_quotes[0].contract_code, "ZQZ26")
 
     def test_ssrf_and_pinned_host_guards_on_async_poller(self) -> None:
         async def _mock_fetcher(url: str, _hosts: object) -> bytes:

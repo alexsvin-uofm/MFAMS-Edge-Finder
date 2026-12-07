@@ -168,6 +168,19 @@ class TestAl03AirportWeatherEmosModel(unittest.TestCase):
                     strike_f=80.0,
                 )
 
+    def test_summarize_morning_metar_features_utc_midnight_wraparound(self) -> None:
+        csv_text = (
+            "station,valid,tmpf,dwpf,drct,sknt,skyl1,skyc1\n"
+            "KMDW,2026-07-15T23:30:00Z,70.0,58.0,220,8,25000,CLR\n"
+            "KMDW,2026-07-16T00:00:00Z,72.0,58.0,220,8,25000,CLR\n"
+            "KMDW,2026-07-16T00:30:00Z,74.0,58.0,220,8,25000,CLR\n"
+        )
+        obs = parse_iem_metar_csv(csv_text)
+        feats = summarize_morning_metar_features(obs, "KMDW")
+        # +4.0 F over 1.0 hour across UTC midnight -> positive +4.0 F/hr (never inverted)
+        self.assertAlmostEqual(feats["morning_heating_slope_f_per_hr"], 4.0, places=6)
+        self.assertAlmostEqual(feats["observed_max_f"], 74.0, places=6)
+
 
 class TestAl04CeoHabitAndContagionModel(unittest.TestCase):
     def test_beta_binomial_habit_and_same_week_contagion(self) -> None:

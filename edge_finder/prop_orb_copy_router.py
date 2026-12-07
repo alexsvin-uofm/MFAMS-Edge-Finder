@@ -908,6 +908,14 @@ class PropOrb15mSignalEngine:
             stop_p = None
             tp_p = None
 
+        if direction != "FLAT" and (
+            stop_p is None or stop_p <= 0.0 or tp_p is None or tp_p <= 0.0
+        ):
+            raise ValueError(
+                f"Computed bracket prices must be strictly positive "
+                f"(stop_price={stop_p}, take_profit_price={tp_p})."
+            )
+
         actionable = direction != "FLAT" and rvol_passed
         rationale = (
             f"{spec.symbol} 15m ORB {direction} @ {px:.2f} (OR=[{lo:.2f}, {hi:.2f}], "
@@ -1232,14 +1240,61 @@ class PropOrbCopyRouter:
 
             eff_tp_price = signal.take_profit_price
             if cons.scale_factor < 1.0 - 1e-9 and eff_tp_price is not None:
-                # Cap TP distance so single-day profit cannot breach 50% consistency cap
-                max_pts_per_ct = max(
-                    spec.tick_size,
-                    _round_to_tick(
-                        cons.remaining_daily_headroom_usd / (qty * spec.multiplier_usd),
-                        spec.tick_size,
-                    ),
-                )
+                headroom = cons.remaining_daily_headroom_usd
+                if headroom < spec.tick_value_usd - 1e-9:
+                    decisions.append(
+                        AccountRouteDecision(
+                            account_id=acct.account_id,
+                            firm=acct.firm,
+                            router_protocol=acct.router_protocol,
+                            regime=acct.regime,
+                            trailing_mode=acct.trailing_mode,
+                            hjb_daily_vol_target_usd=vol_target,
+                            contracts=0,
+                            routed=False,
+                            status="BLOCKED_DAILY_CONSISTENCY_CAP",
+                            reason=(
+                                f"Remaining daily consistency headroom ${headroom:.2f} is below "
+                                f"1-contract 1-tick value ${spec.tick_value_usd:.2f}."
+                            ),
+                            consistency_check=asdict(cons),
+                            payout_one_gate=payout_gate,
+                            oco_payload=None,
+                        )
+                    )
+                    continue
+
+                # Scale qty down first if needed so TP fits inside consistency headroom
+                max_qty_for_1tick = int(math.floor(headroom / spec.tick_value_usd))
+                if qty > max_qty_for_1tick:
+                    qty = max(1, max_qty_for_1tick)
+
+                max_tp_ticks = int(math.floor(headroom / (qty * spec.tick_value_usd)))
+                if max_tp_ticks < 1:
+                    decisions.append(
+                        AccountRouteDecision(
+                            account_id=acct.account_id,
+                            firm=acct.firm,
+                            router_protocol=acct.router_protocol,
+                            regime=acct.regime,
+                            trailing_mode=acct.trailing_mode,
+                            hjb_daily_vol_target_usd=vol_target,
+                            contracts=0,
+                            routed=False,
+                            status="BLOCKED_DAILY_CONSISTENCY_CAP",
+                            reason=(
+                                f"Remaining daily consistency headroom ${headroom:.2f} cannot fit "
+                                f"even 1 tick for {qty} contract(s)."
+                            ),
+                            consistency_check=asdict(cons),
+                            payout_one_gate=payout_gate,
+                            oco_payload=None,
+                        )
+                    )
+                    continue
+
+                # Floor TP ticks so single-day profit can never breach 50% consistency cap
+                max_pts_per_ct = max_tp_ticks * spec.tick_size
                 if signal.side == "BUY":
                     eff_tp_price = _round_to_tick(signal.entry_price + max_pts_per_ct, spec.tick_size)
                 else:
@@ -1288,8 +1343,8 @@ class PropOrbCopyRouter:
             "macro_blackout_check": asdict(blackout_check),
             "fleet_summary": {
                 "total_accounts": len(self.accounts),
-                "topstep_accounts": sum(1 for a in self.accounts if a.firm == "TOPSTEP"),
-                "mffu_accounts": sum(1 for a in self.accounts if a.firm == "MYFUNDEDFUTURES"),
+                "topstep_accounts": sum(1 for a in self.accounts if a.firm.strip().upper() == "TOPSTEP"),
+                "mffu_accounts": sum(1 for a in self.accounts if a.firm.strip().upper() == "MYFUNDEDFUTURES"),
                 "routed_accounts": routed_count,
                 "blocked_accounts": len(self.accounts) - routed_count,
                 "total_micro_contracts_routed": total_contracts,

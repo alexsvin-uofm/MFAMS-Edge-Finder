@@ -14,6 +14,7 @@ from edge_finder.causal_telemetry_and_cascades import (
     CftcSelfCertFilingWatcher,
     CryptoLiquidationCascadeEngine,
     FaaAtcsccGroundStopParser,
+    ForcedLiquidationPrint,
     GoesIrradianceSample,
     NoaaGoesIrradiancePeakDetector,
     _default_hardened_https_fetch,
@@ -396,6 +397,43 @@ class TestAl02CryptoLiquidationCascadeEngine(unittest.TestCase):
             engine.evaluate(spot_price=float("nan"))
         with self.assertRaises(ValueError):
             engine.evaluate(spot_price=True)  # type: ignore[arg-type]
+
+    def test_ignores_foreign_symbol_validates_direct_print_and_prunes_out_of_order(self) -> None:
+        engine = CryptoLiquidationCascadeEngine(symbol="BTCUSDT", window_sec=30.0)
+        base_ms = 1_765_130_000_000
+        # Foreign symbol must be ignored
+        engine.ingest_force_order(
+            {"o": {"s": "ETHUSDT", "S": "BUY", "q": "100.0", "ap": "3500.0", "T": base_ms + 30_000}}
+        )
+        sig_empty = engine.evaluate(spot_price=95_000.0, now_ms=base_ms + 30_000)
+        self.assertEqual(sig_empty.event_count, 0)
+        self.assertEqual(sig_empty.total_liq_usd, 0.0)
+
+        # Direct ForcedLiquidationPrint with NaN must be rejected
+        with self.assertRaises(ValueError):
+            engine.ingest_force_order(
+                ForcedLiquidationPrint(
+                    symbol="BTCUSDT",
+                    timestamp_ms=base_ms + 30_000,
+                    liquidated_side="LONG",
+                    order_side="SELL",
+                    price=float("nan"),
+                    quantity=1.0,
+                    notional_usd=95_000.0,
+                )
+            )
+
+        # Out-of-order ingestion: newer print first, then stale print -> stale print pruned by full-deque filter
+        engine.ingest_force_order(
+            {"o": {"s": "BTCUSDT", "S": "SELL", "q": "2.0", "ap": "95000.0", "T": base_ms + 50_000}}
+        )
+        engine.ingest_force_order(
+            {"o": {"s": "BTCUSDT", "S": "BUY", "q": "5.0", "ap": "96000.0", "T": base_ms}}
+        )
+        sig = engine.evaluate(spot_price=95_000.0, now_ms=base_ms + 50_000)
+        self.assertEqual(sig.event_count, 1)
+        self.assertEqual(sig.long_liq_usd, 190_000.0)
+        self.assertEqual(sig.short_liq_usd, 0.0)
 
 
 class TestAsyncPollersAndSnapshot(unittest.IsolatedAsyncioTestCase):

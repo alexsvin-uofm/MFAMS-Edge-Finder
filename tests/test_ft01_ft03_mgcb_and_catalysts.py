@@ -331,8 +331,91 @@ class TestFt01MgcbEvSessionScanner(unittest.TestCase):
             summary = logger.tax_escrow_summary()
             self.assertEqual(summary["session_count"], 2)
             self.assertEqual(summary["net_pnl_usd"], 150.0)
-            self.assertEqual(summary["quarterly_escrow_total_usd"], 48.0)  # 32% of 150
-            self.assertAlmostEqual(summary["fed_1040es_usd"] + summary["mi_1040es_usd"], 48.0, places=2)
+            # 2026 OBBBA §70114 90% loss cap: allowable_losses = min(0.90*50, 200) = 45.0 -> taxable = 155.0
+            self.assertEqual(summary["allowable_losses_usd"], 45.0)
+            self.assertEqual(summary["taxable_income_usd"], 155.0)
+            self.assertEqual(summary["quarterly_escrow_total_usd"], 49.6)  # 32% of 155
+            self.assertAlmostEqual(summary["fed_1040es_usd"] + summary["mi_1040es_usd"], 49.6, places=2)
+
+    def test_obbba_90pct_loss_cap_on_breakeven_sessions(self) -> None:
+        with MichiganRabSessionLogger(":memory:") as logger:
+            logger.log_session(operator="DraftKings", start_balance_usd=500.0, end_balance_usd=600.0)
+            logger.log_session(operator="FanDuel", start_balance_usd=500.0, end_balance_usd=400.0)
+            summary = logger.tax_escrow_summary()
+            self.assertEqual(summary["net_pnl_usd"], 0.0)
+            self.assertEqual(summary["allowable_losses_usd"], 90.0)
+            self.assertEqual(summary["taxable_income_usd"], 10.0)
+            self.assertEqual(summary["quarterly_escrow_total_usd"], 3.2)
+
+    def test_poll_odds_api_once_validates_sport_and_redacts_apikey_errors(self) -> None:
+        with self.assertRaises(ValueError):
+            asyncio.run(poll_odds_api_once(sport="basketball_nba/../evil", api_key="secret123"))
+
+        class _FailingClient:
+            async def get(self, url: str, params: dict, timeout: float):
+                raise RuntimeError(f"GET {url}?apiKey={params['apiKey']}&regions=us failed")
+
+        res = asyncio.run(
+            poll_odds_api_once(
+                sport="basketball_nba",
+                api_key="my_super_secret_key_999",
+                http_client=_FailingClient(),
+            )
+        )
+        self.assertEqual(res["status"], "OFFLINE_FETCH_ERROR")
+        self.assertNotIn("my_super_secret_key_999", res["error"])
+        self.assertIn("apiKey=[REDACTED]", res["error"])
+
+    def test_spreads_keyed_by_point_and_invalid_point_skipped(self) -> None:
+        payload = [
+            {
+                "id": "nba_spread_line_match",
+                "sport_key": "basketball_nba",
+                "home_team": "Detroit Pistons",
+                "away_team": "Boston Celtics",
+                "commence_time": "2026-12-07T23:30:00Z",
+                "bookmakers": [
+                    {
+                        "key": "pinnacle",
+                        "title": "Pinnacle",
+                        "markets": [
+                            {
+                                "key": "spreads",
+                                "outcomes": [
+                                    {"name": "Detroit Pistons", "price": -105, "point": -3.5},
+                                    {"name": "Boston Celtics", "price": -105, "point": 3.5},
+                                ],
+                            }
+                        ],
+                    },
+                    {
+                        "key": "draftkings",
+                        "title": "DraftKings",
+                        "markets": [
+                            {
+                                "key": "spreads",
+                                "outcomes": [
+                                    # Same line (-3.5) with big +EV edge -> should match
+                                    {"name": "Detroit Pistons", "price": 120, "point": -3.5},
+                                    # Different line (-4.5) -> must NOT match Pinnacle's -3.5
+                                    {"name": "Detroit Pistons", "price": 200, "point": -4.5},
+                                    # NaN point -> must be skipped
+                                    {"name": "Boston Celtics", "price": 200, "point": float("nan")},
+                                ],
+                            }
+                        ],
+                    },
+                ],
+            }
+        ]
+        events = parse_odds_api_payload(payload, market_key="spreads")
+        self.assertEqual(len(events), 1)
+        self.assertIn("Detroit Pistons@-3.5", events[0].fair_probabilities)
+        self.assertEqual(len(events[0].mgcb_quotes), 2)
+        cands = scan_stage1_ev_steam(events, bankroll_usd=2_500.0, include_rejected=True)
+        self.assertEqual(len(cands), 1)
+        self.assertTrue(cands[0].approved)
+        self.assertEqual(cands[0].american_odds, 120)
 
     def test_default_mgcb_snapshot_is_json_serializable(self) -> None:
         snap = build_default_mgcb_scanner_snapshot()
@@ -428,6 +511,25 @@ class TestFt03CatalystSniper(unittest.TestCase):
         self.assertTrue(vac.triggered)
         self.assertEqual(vac.metadata["holding_direction"], "VACATED")
         self.assertEqual(vac.direction, "YES")
+
+        # Terminal disposition wins over earlier lower-court procedural history
+        terminal = parse_scotus_syllabus(
+            "ACME v. UNITED STATES\nNo. 25-1010. Decided June 28, 2026\n"
+            "Held: Although the Fifth Circuit reversed the District Court and vacated the injunction, "
+            "this Court concludes the agency acted within its statutory authority. Judgment affirmed.",
+            expected_yes_holding="AFFIRMED",
+        )
+        self.assertTrue(terminal.triggered)
+        self.assertEqual(terminal.metadata["holding_direction"], "AFFIRMED")
+        self.assertEqual(terminal.direction, "YES")
+
+    def test_expanded_sports_prefixes_and_word_boundary_title_checks(self) -> None:
+        for ticker in ("KXWNBA-26", "KXMLS-26", "KXATP-USO", "KXWTA-USO", "KXFIFA-WC", "KXNCAA-26", "KXSB-LXI", "KXCBB-26", "KXCFB-26"):
+            self.assertTrue(is_sports_kalshi_contract(ticker), f"Expected sports block for {ticker}")
+        self.assertTrue(is_sports_kalshi_contract("KXGENERIC-1", title="Who wins the NBA"))
+        self.assertTrue(is_sports_kalshi_contract("KXGENERIC-2", title="March Madness Winner"))
+        self.assertTrue(is_sports_kalshi_contract("KXGENERIC-3", title="WNBA Championship"))
+        self.assertFalse(is_sports_kalshi_contract("KXFED-26DEC", category="ECONOMICS", title="Fed rate decision"))
 
     def test_eia_weekly_release_parser_crude_and_natgas(self) -> None:
         crude = parse_eia_weekly_release(

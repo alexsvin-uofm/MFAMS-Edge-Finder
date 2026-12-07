@@ -30,18 +30,25 @@ is a CI-pinned invariant). Import directly from `edge_finder.mgcb_ev_session_sca
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+import json
 import math
 import os
+from pathlib import Path
+import re
 import sqlite3
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+import urllib.parse
+import urllib.request
 
 from .fast_track_wealth import (
     MICHIGAN_MGCB_BOOKS_2026,
     Obbba2026MichiganSportsBootstrapEngine,
     _require_finite_float,
 )
+from .security_guard import harden_sqlite_permissions, open_hardened_https, redact_secrets
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -392,7 +399,15 @@ def parse_odds_api_payload(
                     except ValueError:
                         continue
                     point_raw = oc.get("point")
-                    point = float(point_raw) if point_raw is not None else None
+                    if point_raw is not None:
+                        try:
+                            point: Optional[float] = _require_finite_float("point", point_raw)
+                        except ValueError:
+                            continue
+                    else:
+                        point = None
+
+                    outcome_key = f"{outcome_name}@{point:g}" if point is not None else outcome_name
 
                     if canonical_mgcb is not None:
                         mgcb_quotes.append(
@@ -410,11 +425,11 @@ def parse_odds_api_payload(
                             )
                         )
                     elif oracle_name == "Pinnacle":
-                        pinnacle_odds[outcome_name] = dec
+                        pinnacle_odds[outcome_key] = dec
                     elif oracle_name == "Kalshi":
-                        kalshi_probs[outcome_name] = decimal_to_implied_prob(dec)
+                        kalshi_probs[outcome_key] = decimal_to_implied_prob(dec)
                     elif oracle_name == "Polymarket":
-                        poly_probs[outcome_name] = decimal_to_implied_prob(dec)
+                        poly_probs[outcome_key] = decimal_to_implied_prob(dec)
 
         # Merge externally supplied read-only Kalshi/Polymarket L2 probabilities
         if read_only_l2_probs and event_id in read_only_l2_probs:
@@ -470,6 +485,9 @@ async def poll_odds_api_once(
     Reads `api_key` or `ODDS_API_KEY` env var if present; never fails offline when
     no key is configured (returns `status="OFFLINE_NO_API_KEY"` with empty events).
     """
+    if not isinstance(sport, str) or not re.fullmatch(r"[a-z0-9_]+", sport):
+        raise ValueError(f"Invalid sport key {sport!r}: must match ^[a-z0-9_]+$.")
+
     resolved_key = (api_key if api_key is not None else os.environ.get("ODDS_API_KEY", "")).strip()
     if not resolved_key:
         return {
@@ -493,17 +511,27 @@ async def poll_odds_api_once(
             resp.raise_for_status()
             raw_payload = resp.json()
         else:
-            import httpx  # lazy import so module works even without httpx
-
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-                resp = await client.get(url, params=params)
-                resp.raise_for_status()
-                raw_payload = resp.json()
+            full_url = f"{url}?{urllib.parse.urlencode(params)}"
+            req = urllib.request.Request(
+                full_url,
+                headers={"User-Agent": "MFAMS-Edge-Finder/FT01", "Accept": "application/json"},
+                method="GET",
+            )
+            _status, raw_bytes = await asyncio.to_thread(
+                open_hardened_https,
+                req,
+                timeout_sec=timeout_seconds,
+                max_bytes=4_194_304,
+                allowed_hosts=frozenset({"api.the-odds-api.com"}),
+            )
+            raw_payload = json.loads(raw_bytes.decode("utf-8"))
     except Exception as exc:
+        safe_err = re.sub(r"apiKey=[^&\s]+", "apiKey=[REDACTED]", str(exc), flags=re.IGNORECASE)
+        safe_err = redact_secrets(safe_err)
         return {
             "status": "OFFLINE_FETCH_ERROR",
             "sport": sport,
-            "error": str(exc),
+            "error": safe_err,
             "events_count": 0,
             "events": [],
         }
@@ -799,7 +827,8 @@ def scan_stage1_ev_steam(
         if not ev.fair_probabilities:
             continue
         for q in ev.mgcb_quotes:
-            fair_p = ev.fair_probabilities.get(q.outcome)
+            fair_key = f"{q.outcome}@{q.point:g}" if q.point is not None else q.outcome
+            fair_p = ev.fair_probabilities.get(fair_key)
             if fair_p is None:
                 continue
             cand = evaluate_single_sided_ev_wager(
@@ -877,6 +906,11 @@ class MichiganRabSessionLogger:
         self._conn = sqlite3.connect(self.db_path)
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
+        if self.db_path != ":memory:":
+            try:
+                harden_sqlite_permissions(Path(self.db_path))
+            except OSError:
+                pass
 
     def _init_schema(self) -> None:
         with self._conn:
@@ -1027,9 +1061,11 @@ class MichiganRabSessionLogger:
             sum(abs(s.net_session_pnl_usd) for s in sessions if s.net_session_pnl_usd < 0.0), 2
         )
         net_pnl = round(gross_wins - gross_losses, 2)
-        # Net-basis quarterly escrow reserve on cumulative positive net PnL (plus per-session reserve)
-        net_escrow_total = round(max(0.0, net_pnl) * self.tax_escrow_rate, 2)
-        net_mi_escrow = round(max(0.0, net_pnl) * self.mi_tax_rate, 2)
+        # 2026 OBBBA §70114 90% gambling-loss deduction cap
+        allowable_losses = round(min(0.90 * gross_losses, gross_wins), 2)
+        taxable_income = round(max(0.0, gross_wins - allowable_losses), 2)
+        net_escrow_total = round(taxable_income * self.tax_escrow_rate, 2)
+        net_mi_escrow = round(taxable_income * self.mi_tax_rate, 2)
         net_fed_escrow = round(max(0.0, net_escrow_total - net_mi_escrow), 2)
         per_session_escrow_sum = round(sum(s.tax_escrow_usd for s in sessions), 2)
 
@@ -1039,6 +1075,8 @@ class MichiganRabSessionLogger:
             "gross_winning_sessions_usd": gross_wins,
             "gross_losing_sessions_usd": gross_losses,
             "net_pnl_usd": net_pnl,
+            "allowable_losses_usd": allowable_losses,
+            "taxable_income_usd": taxable_income,
             "tax_escrow_rate_pct": round(self.tax_escrow_rate * 100.0, 2),
             "quarterly_escrow_total_usd": net_escrow_total,
             "fed_1040es_usd": net_fed_escrow,

@@ -394,6 +394,57 @@ class TestAl01PolymarketWhaleCrossfire(unittest.TestCase):
         self.assertEqual(snap["kalshi_buy_signal_count"], 1)
         self.assertEqual(snap["mi_sports_blocked_count"], 1)
 
+    def test_crossfire_blocks_sports_via_poly_slug_or_title_and_zero_depth_ratio(self) -> None:
+        rpc_payload = {
+            "jsonrpc": "2.0",
+            "result": [self._make_rpc_transfer_log(self.fresh_wallet, 20_000.0, age_hours=4.0)],
+        }
+        # Unknown book depth (0.0) -> ratio must be 0.0 (not 1.0); sleepy idle triggers flag
+        trades = [
+            {
+                "proxyWallet": self.fresh_wallet,
+                "conditionId": "0xcond_wnba",
+                "asset": "tok_wnba_yes",
+                "slug": "wnba-finals-2026",
+                "title": "WNBA Finals Champion",
+                "outcome": "YES",
+                "side": "BUY",
+                "price": 0.65,
+                "usdcSize": 5_000.0,
+                "timestamp": self.now_ms - 1_000,
+                "book_depth_usdc": 0.0,
+                "book_idle_minutes": 45.0,
+            }
+        ]
+        sweeps = parse_polymarket_whale_sweeps(
+            trades, polygon_rpc_payload=rpc_payload, now_ts_ms=self.now_ms
+        )
+        self.assertEqual(len(sweeps), 1)
+        self.assertTrue(sweeps[0].flagged)
+        self.assertEqual(sweeps[0].sweep_to_book_ratio, 0.0)
+
+        # Even if Kalshi pair metadata is generic, sports Polymarket slug/title blocks MI buy
+        generic_pair = MatchedPair(
+            pair_id="GENERIC-01",
+            title="Event Winner",
+            category="OTHER",
+            kalshi_ticker="KXEVENT-26",
+            poly_condition_id="0xcond_wnba",
+            poly_yes_token_id="tok_wnba_yes",
+            poly_no_token_id="tok_wnba_no",
+            rule_verified=True,
+        )
+        alerts = compute_kalshi_crossfire_alerts(
+            sweeps,
+            matched_pairs=[generic_pair],
+            kalshi_mids_cents={"KXEVENT-26": 50.0},
+            michigan_resident=True,
+        )
+        self.assertEqual(len(alerts), 1)
+        self.assertFalse(alerts[0].kalshi_buy_allowed)
+        self.assertTrue(alerts[0].mi_sports_blocked)
+        self.assertEqual(alerts[0].alert_type, "OBSERVE_ONLY_MI_INJUNCTION")
+
 
 class TestOr02NcaabKeylessFeed(unittest.TestCase):
     def test_parse_espn_ncaab_scoreboard_and_telemetry(self) -> None:
@@ -664,6 +715,20 @@ class TestOr03EarningsBaseRateAndChunker(unittest.TestCase):
         self.assertEqual(snap["or03_transcript_stream"]["analyst_qa_counts"]["tariff"], 1)
         self.assertEqual(snap["or03_transcript_stream"]["exec_qa_counts"]["tariff"], 1)
         self.assertTrue(math.isfinite(snap["or03_earnings_base_rate"]["laplace_prior"]))
+
+    def test_record_many_rejects_bool_counts(self) -> None:
+        with EarningsBaseRateStore(":memory:") as store:
+            with self.assertRaises(ValueError):
+                store.record_many(
+                    [
+                        {
+                            "ticker": "AAPL",
+                            "phrase": "tariff",
+                            "quarter": "2026Q1",
+                            "exec_prepared_count": True,
+                        }
+                    ]
+                )
 
 
 if __name__ == "__main__":

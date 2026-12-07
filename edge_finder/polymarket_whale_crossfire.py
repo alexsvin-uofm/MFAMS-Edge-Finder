@@ -591,7 +591,7 @@ def parse_polymarket_whale_sweeps(
         avg_price_c = float(b["weighted_price_cents"]) / shares if shares > 0.0 else 50.0
         book_depth = float(b["book_depth_usdc"])
         idle_min = float(b["book_idle_minutes"])
-        ratio = notional / max(book_depth, 1.0) if book_depth > 0.0 else 1.0
+        ratio = notional / max(book_depth, 1.0) if book_depth > 0.0 else 0.0
 
         is_thin_or_sleepy = (
             (book_depth > 0.0 and book_depth <= thin_depth)
@@ -748,8 +748,10 @@ def compute_kalshi_crossfire_alerts(
         ratio_bonus = min(0.20, sw.sweep_to_book_ratio * 0.20)
         confidence = round(min(0.99, max(0.10, 0.25 + freshness_bonus + size_bonus + ratio_bonus)), 4)
 
-        is_sports = is_sports_kalshi_contract(
-            pair.kalshi_ticker, category=pair.category, title=pair.title
+        is_sports = (
+            is_sports_kalshi_contract(pair.kalshi_ticker, category=pair.category, title=pair.title)
+            or is_sports_kalshi_contract(sw.market_slug, title=sw.title)
+            or is_sports_kalshi_contract("", title=sw.market_slug.replace("-", " ").replace("_", " "))
         )
         reasons = list(sw.reasons)
 

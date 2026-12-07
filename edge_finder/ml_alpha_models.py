@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import csv
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 import io
 import math
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -415,17 +415,23 @@ def summarize_morning_metar_features(
     if not filtered:
         raise ValueError(f"No METAR observations found for station {code}")
 
-    parsed_points: List[Tuple[float, IemMetarObservation]] = []
+    parsed_points: List[Tuple[datetime, IemMetarObservation]] = []
     for obs in filtered:
-        ts_clean = obs.timestamp_utc.replace("Z", "").replace("T", " ")
+        ts_clean = obs.timestamp_utc.strip()
+        if ts_clean.endswith(("Z", "z")):
+            ts_clean = ts_clean[:-1] + "+00:00"
         dt = datetime.fromisoformat(ts_clean)
-        hours = dt.hour + dt.minute / 60.0 + dt.second / 3600.0
-        parsed_points.append((hours, obs))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        else:
+            dt = dt.astimezone(timezone.utc)
+        parsed_points.append((dt, obs))
     parsed_points.sort(key=lambda item: item[0])
 
     slope = 0.0
     if len(parsed_points) >= 2:
-        xs = [pt[0] for pt in parsed_points]
+        dt_min = parsed_points[0][0]
+        xs = [(pt[0] - dt_min).total_seconds() / 3600.0 for pt in parsed_points]
         ys = [pt[1].temp_f for pt in parsed_points]
         x_mean = sum(xs) / len(xs)
         y_mean = sum(ys) / len(ys)

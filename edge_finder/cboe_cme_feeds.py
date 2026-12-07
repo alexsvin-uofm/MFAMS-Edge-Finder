@@ -270,8 +270,15 @@ def _assemble_spxw_snapshot(
     spot_spx: float,
     quotes: Sequence[SpxwOptionQuote],
     skipped_invalid: int,
+    *,
+    expiration_filter: Optional[str] = None,
 ) -> SpxwChainSnapshot:
     spot = _require_finite_float("spot_spx", spot_spx, strictly_positive=True)
+    all_exps = {q.expiration_yymmdd for q in quotes}
+    if expiration_filter is None and len(all_exps) > 1:
+        earliest_exp = min(all_exps)
+        quotes = [q for q in quotes if q.expiration_yymmdd == earliest_exp]
+
     calls: Dict[float, SpxwOptionQuote] = {}
     puts: Dict[float, SpxwOptionQuote] = {}
     expirations: List[str] = []
@@ -354,7 +361,7 @@ def parse_cboe_spxw_json(
         else:
             quotes.append(q)
 
-    return _assemble_spxw_snapshot(spot, quotes, skipped)
+    return _assemble_spxw_snapshot(spot, quotes, skipped, expiration_filter=expiration_filter)
 
 
 def parse_cboe_spxw_csv(
@@ -380,7 +387,7 @@ def parse_cboe_spxw_csv(
             skipped += 1
         else:
             quotes.append(q)
-    return _assemble_spxw_snapshot(spot_spx, quotes, skipped)
+    return _assemble_spxw_snapshot(spot_spx, quotes, skipped, expiration_filter=expiration_filter)
 
 
 def extract_spxw_call_spread_digitals(
@@ -436,7 +443,7 @@ def extract_spxw_call_spread_digitals(
                     raw_digital_prob=round(raw_p, 6),
                     clamped_digital_prob=round(clamped_p, 6),
                     undiscounted_digital_prob=round(undisc_p, 6),
-                    monotone_ok=0.0 <= raw_p <= 1.0,
+                    monotone_ok=0.0 <= undisc_p <= 1.0,
                 )
             )
     else:
@@ -445,7 +452,7 @@ def extract_spxw_call_spread_digitals(
             k = call_strikes[i]
             k_hi = call_strikes[i + 1]
             span = k_hi - k_lo
-            if span <= 0.0:
+            if span <= 0.0 or abs((k - k_lo) - (k_hi - k)) > 1e-6:
                 continue
             half_span = 0.5 * span
             q_lo = chain.calls_by_strike[k_lo]
@@ -472,7 +479,7 @@ def extract_spxw_call_spread_digitals(
                     raw_digital_prob=round(raw_p, 6),
                     clamped_digital_prob=round(clamped_p, 6),
                     undiscounted_digital_prob=round(undisc_p, 6),
-                    monotone_ok=0.0 <= raw_p <= 1.0,
+                    monotone_ok=0.0 <= undisc_p <= 1.0,
                 )
             )
 
@@ -511,7 +518,7 @@ def bridge_spxw_chain_to_kxinx(
         )
 
     eff_gex = (
-        float(dealer_net_gex_usd_per_1pct)
+        _require_finite_float("dealer_net_gex_usd_per_1pct", dealer_net_gex_usd_per_1pct)
         if dealer_net_gex_usd_per_1pct is not None
         else chain.estimated_net_gex_usd_per_1pct
     )
@@ -548,31 +555,37 @@ def bridge_spxw_chain_to_kxinx(
 
 
 def _normalize_zq_row(row: Mapping[str, Any]) -> Optional[CmeZqQuote]:
+    norm = {str(k).strip().lower(): v for k, v in row.items() if k is not None}
     code = str(
-        row.get("quoteCode")
-        or row.get("contract_code")
-        or row.get("contract")
-        or row.get("symbol")
+        norm.get("quotecode")
+        or norm.get("contract_code")
+        or norm.get("contract")
+        or norm.get("symbol")
         or ""
     ).strip().upper()
     if not code:
         return None
     exp_month = str(
-        row.get("expirationMonth")
-        or row.get("expiration_month")
-        or row.get("month")
+        norm.get("expirationmonth")
+        or norm.get("expiration_month")
+        or norm.get("month")
         or "UNKNOWN"
     ).strip().upper()
 
-    bid = _parse_optional_finite_float(row.get("bid"))
-    ask = _parse_optional_finite_float(row.get("ask"))
-    last = _parse_optional_finite_float(row.get("last") if "last" in row else row.get("price"))
+    bid = _parse_optional_finite_float(norm.get("bid"))
+    ask = _parse_optional_finite_float(norm.get("ask"))
+    last = _parse_optional_finite_float(norm.get("last") if "last" in norm else norm.get("price"))
     prior = _parse_optional_finite_float(
-        row.get("priorSettle") if "priorSettle" in row else row.get("prior_settle")
+        norm.get("priorsettle") if "priorsettle" in norm else norm.get("prior_settle")
     )
 
+    if bid is not None and not (0.0 < bid <= 100.0):
+        return None
+    if ask is not None and not (0.0 < ask <= 100.0):
+        return None
+
     if bid is not None and ask is not None:
-        if bid > ask:
+        if not (0.0 < bid <= ask <= 100.0):
             return None
         zq_px = 0.5 * (bid + ask)
     elif last is not None:
@@ -585,7 +598,7 @@ def _normalize_zq_row(row: Mapping[str, Any]) -> Optional[CmeZqQuote]:
     if not math.isfinite(zq_px) or zq_px <= 0.0 or zq_px > 100.0:
         return None
 
-    vol = _parse_optional_finite_float(row.get("volume"))
+    vol = _parse_optional_finite_float(norm.get("volume"))
     vol_val = max(0.0, vol) if vol is not None else 0.0
     effr_pct = 100.0 - zq_px
 
@@ -648,7 +661,7 @@ def parse_cme_zq_quotes_csv(csv_text: Union[str, bytes]) -> Tuple[List[CmeZqQuot
     quotes: List[CmeZqQuote] = []
     skipped = 0
     for row in reader:
-        norm_row = {str(k).strip(): v for k, v in row.items() if k is not None}
+        norm_row = {str(k).strip().lower(): v for k, v in row.items() if k is not None}
         q = _normalize_zq_row(norm_row)
         if q is None:
             skipped += 1
