@@ -2154,6 +2154,7 @@ KXTSA-B3,25,27,200,3</textarea>
             <button type="button" class="seg-tab" data-kp-subview="PARLAYS">Tail-Parlay Copula &amp; $23,125 Floor Lab</button>
             <button type="button" class="seg-tab" data-kp-subview="DIRECTIONAL">Directional Hurdles &amp; Winner's Curse</button>
             <button type="button" class="seg-tab" data-kp-subview="AL08_LIVE">Live AL-08 Scanners (S-NEW-1/2/3/6)</button>
+            <button type="button" class="seg-tab" data-kp-subview="WAVE24_ENGINES">Wave 2–4 Live Engines (8)</button>
           </div>
           <span class="mf-view-caption">Analytical Pricing &amp; Sizing Lab · Live AL-08 Scanners Active (S-NEW-1/2/3/6 · 3s RFQ Gate) · Exact Student-t5 quadrature · Centicent fee ceiling.</span>
         </div>
@@ -2283,6 +2284,19 @@ KXTSA-B3,25,27,200,3</textarea>
               <span>Canonical Underlying &amp; Settlement Horizon Matching</span>
             </div>
             <div id="kp-al08-s6-body"></div>
+          </div>
+        </div>
+
+        <div id="kp-wave24-wrap" class="mf-subview-hidden" style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="l2-col-box">
+            <div class="l2-col-hdr" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <span>Live Engines (Waves 2–4) · 8 FastAPI Endpoints (AL-01..07 · FT-01..03 · OR-02/03/05)</span>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span id="kp-wave24-status" class="num" style="font-size: 11px; color: var(--ink-3);">Ready · 8 engines wired</span>
+                <button type="button" class="mini-btn" id="kp-btn-refresh-wave24">Refresh All 8 Engines</button>
+              </div>
+            </div>
+            <div id="kp-wave24-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; padding: 10px 6px;"></div>
           </div>
         </div>
       </div>
@@ -9210,6 +9224,316 @@ KXTSA-B3,25,27,200,3</textarea>
         renderAll();
       });
 
+      const WAVE24_ENGINE_SPECS = [
+        {
+          key: 'telemetry_radar',
+          endpoint: '/api/telemetry-radar',
+          code: 'AL-07 · AL-02',
+          title: 'Telemetry Radar & Crypto Cascade',
+          subtitle: 'FAA ATCSCC, GOES-East, crt.sh, CFTC 40.2 + Binance/Hyperliquid Cascade',
+          offlineNote: 'Keyless telemetry feeds + crypto liquidation cascade monitor (start local server for live JSON).',
+          extract(d) {
+            const faa = d.al07_faa_atcscc_tsa_drop || {};
+            const goes = d.al07_noaa_goes_irradiance_stall || {};
+            const crt = d.al07_crt_sh_launch_readiness || {};
+            const cftc = d.al07_cftc_rule402_day1_alerts || {};
+            const liq = d.al02_crypto_liquidation_cascade || {};
+            return {
+              badge: String(crt.alert_level || cftc.alert_level || 'LIVE'),
+              metrics: [
+                { label: 'FAA Disruptions / TSA', value: `${Number(faa.total_disruptions || 0)} · ${Number(faa.predicted_passenger_drop_pct || 0).toFixed(1)}%` },
+                { label: 'GOES Irrad Drop', value: `${Number(goes.irradiance_drop_pct || 0).toFixed(1)}% (${String(goes.station_icao || 'N/A')})` },
+                { label: 'crt.sh / CFTC 40.2', value: `${Number(crt.overall_readiness_score || 0).toFixed(2)} · ${Number(cftc.novel_kalshi_filings_count || 0)} novel` },
+                { label: 'AL-02 Cascade Liq', value: `$${Math.round(Number(liq.total_liq_usd || 0)).toLocaleString('en-US')} (${String(liq.symbol || 'BTC')})` }
+              ],
+              detail: `Keyless: ${d.keyless ? 'Yes' : 'No'} · Schema v${String(d.schema_version || '1.0')}`
+            };
+          }
+        },
+        {
+          key: 'mgcb_scanner',
+          endpoint: '/api/mgcb-scanner',
+          code: 'FT-01',
+          title: 'MI MGCB 12-Book Scanner & Tax Escrow',
+          subtitle: 'MI 12-Book Promo Hedges, OBBBA §70114 +EV Steam, RAB 2022-22 Escrow',
+          offlineNote: 'Michigan MGCB 12-book promo hedge & OBBBA §70114 steam scanner (start local server for live JSON).',
+          extract(d) {
+            const hedges = Array.isArray(d.stage0_promo_hedges) ? d.stage0_promo_hedges : [];
+            const steams = Array.isArray(d.stage1_ev_steam) ? d.stage1_ev_steam : [];
+            const tax = d.rab_2022_22_tax_escrow_summary || {};
+            const topHedge = hedges[0] || {};
+            const approvedSteams = steams.filter(s => s && s.approved).length;
+            return {
+              badge: d.michigan_sports_injunction_active ? 'MI GEOFENCE ON' : 'ACTIVE',
+              metrics: [
+                { label: 'MGCB Books / Events', value: `${Number(d.mgcb_books_count || 0)} books · ${Number(d.parsed_events_count || 0)} ev` },
+                { label: 'Stage 0 Hedges', value: `${hedges.length} (best $${Number(topHedge.guaranteed_cash_profit_usd || 0).toFixed(2)})` },
+                { label: 'Stage 1 +EV Steam', value: `${approvedSteams}/${steams.length} approved` },
+                { label: 'RAB 2022-22 Escrow', value: `$${Number(tax.quarterly_escrow_total_usd || 0).toFixed(2)} (${Number(tax.tax_escrow_rate_pct || 0).toFixed(1)}%)` }
+              ],
+              detail: `Kalshi/Poly MI Sports Orders: ${Number(d.kalshi_polymarket_sports_orders_mi || 0)} (Hard-Blocked)`
+            };
+          }
+        },
+        {
+          key: 'catalyst_sniper',
+          endpoint: '/api/catalyst-sniper',
+          code: 'FT-03',
+          title: 'Catalyst Sniper (EDGAR / SCOTUS / EIA)',
+          subtitle: 'SEC EDGAR 8-K/EFFECT, SCOTUS Syllabus, EIA Surprise → Kalshi IOC <= 60c',
+          offlineNote: 'Deterministic EDGAR/SCOTUS/EIA catalyst parser & IOC <= 60c sniper planner (start local server for live JSON).',
+          extract(d) {
+            const sigs = d.signals && typeof d.signals === 'object' ? Object.keys(d.signals) : [];
+            const plans = Array.isArray(d.sniper_plans) ? d.sniper_plans : [];
+            const rejects = Array.isArray(d.guardrail_rejections) ? d.guardrail_rejections : [];
+            const totalNet = plans.reduce((acc, p) => acc + Number((p && p.expected_net_profit_usd) || 0), 0);
+            return {
+              badge: `IOC <= ${Number(d.max_ioc_cap_cents || 60).toFixed(0)}¢`,
+              metrics: [
+                { label: 'Catalyst Feeds', value: `${sigs.length} parsed` },
+                { label: 'Approved Plans', value: `${plans.length} plans` },
+                { label: 'Expected Net PnL', value: `$${totalNet.toFixed(2)}` },
+                { label: 'Guardrail Blocks', value: `${rejects.length} rejected` }
+              ],
+              detail: `Min Resale Bid: ${Number(d.min_resale_bid_cents || 90).toFixed(0)}¢ · Window: ${(Array.isArray(d.resale_window_seconds) ? d.resale_window_seconds.join('–') : '15–30')}s`
+            };
+          }
+        },
+        {
+          key: 'whale_crossfire',
+          endpoint: '/api/whale-crossfire',
+          code: 'AL-01',
+          title: 'Polygon/Polymarket Whale Cross-Fire',
+          subtitle: 'Polygon/Polymarket Fresh-Wallet Sweep Radar → Kalshi Cross-Fire',
+          offlineNote: 'Fresh-wallet sweep detection on Polygon/Polymarket routed to Kalshi cross-fire alerts (start local server for live JSON).',
+          extract(d) {
+            const thr = d.thresholds || {};
+            return {
+              badge: `${Number(d.kalshi_buy_signal_count || 0)} BUY · ${Number(d.mi_sports_blocked_count || 0)} MI-BLK`,
+              metrics: [
+                { label: 'Sweeps Flagged', value: `${Number(d.flagged_sweep_count || 0)} / ${Number(d.sweep_count || 0)}` },
+                { label: 'Cross-Fire Alerts', value: `${Number(d.alert_count || 0)} active` },
+                { label: 'Kalshi Buy Signals', value: `${Number(d.kalshi_buy_signal_count || 0)} allowed` },
+                { label: 'Fresh Wallet Gate', value: `<=${Number(thr.fresh_wallet_max_age_hours || 0)}h · $${Number(thr.min_sweep_notional_usdc || 0).toLocaleString('en-US')}` }
+              ],
+              detail: `MI Resident Mode: ${d.michigan_resident ? 'Active' : 'Off'} · Sports Blocked: ${Number(d.mi_sports_blocked_count || 0)}`
+            };
+          }
+        },
+        {
+          key: 'ncaab_transcripts',
+          endpoint: '/api/ncaab-transcripts',
+          code: 'OR-02 · OR-03',
+          title: 'NCAAB Clock & Earnings Base-Rate Store',
+          subtitle: 'ESPN/NCAA Live Clock + 12Q Earnings Base-Rate Store',
+          offlineNote: 'Keyless ESPN/NCAA live game clock oracle + 12-quarter earnings transcript base-rate store (start local server for live JSON).',
+          extract(d) {
+            const ncaab = d.or02_ncaab_clock || {};
+            const br = d.or03_earnings_base_rate || {};
+            const tr = d.or03_transcript_stream || {};
+            return {
+              badge: ncaab.all_read_only_oracle ? 'READ-ONLY ORACLE' : 'LIVE',
+              metrics: [
+                { label: 'OR-02 NCAAB Games', value: `${Number(ncaab.games_parsed || 0)} parsed` },
+                { label: 'OR-03 Ticker / Phrase', value: `${String(br.ticker || 'N/A')} · "${String(br.phrase || '')}"` },
+                { label: 'Empirical / Laplace', value: `${(Number(br.empirical_rate || 0) * 100).toFixed(1)}% / ${(Number(br.laplace_prior || 0) * 100).toFixed(1)}%` },
+                { label: 'Transcript Chunks', value: `${Number(tr.chunks_processed || 0)} chunks (${Number(br.quarters_observed || 0)}Q)` }
+              ],
+              detail: `MI Mode: ${d.michigan_resident ? 'On' : 'Off'} · Prepared Rate: ${(Number(br.prepared_remarks_rate || 0) * 100).toFixed(1)}%`
+            };
+          }
+        },
+        {
+          key: 'ml_alpha',
+          endpoint: '/api/ml-alpha',
+          code: 'AL-03..AL-06',
+          title: 'ML Alpha Suite (EMOS · Habit · IRT · GP)',
+          subtitle: 'Weather EMOS, CEO Habit/Contagion, Poll/IRT, Spatial GP/RAPM',
+          offlineNote: 'Statistical/ML alpha models: Weather EMOS, CEO Habit/Contagion, Poll Aging/Critic IRT, Spatial GP & RAPM.',
+          extract(d) {
+            const emos = d.al03_weather_emos || {};
+            const ceo = d.al04_ceo_habit_contagion || {};
+            const irt = d.al05_critic_irt || {};
+            const gp = d.al06_spatial_county_gp || {};
+            const rapm = d.al06_ncaab_rapm || {};
+            return {
+              badge: '4 ML MODELS LIVE',
+              metrics: [
+                { label: 'AL-03 Weather EMOS', value: `${String(emos.station || 'N/A')} · P>=${Number(emos.strike_f || 0)}°F: ${(Number(emos.prob_ge_strike || 0) * 100).toFixed(1)}%` },
+                { label: 'AL-04 CEO Habit', value: `${String(ceo.ticker || 'N/A')} · ${(Number(ceo.final_probability || 0) * 100).toFixed(1)}%` },
+                { label: 'AL-05 Critic IRT', value: `Final ${(Number(irt.projected_final_tomatometer || 0) * 100).toFixed(1)}% (Δ ${(Number(irt.expected_dilution || 0) * 100).toFixed(1)}%)` },
+                { label: 'AL-06 GP / RAPM', value: `${String(gp.state_name || 'State')} ${(Number(gp.win_probability || 0) * 100).toFixed(1)}% · ${String(rapm.top_player || 'N/A')}` }
+              ],
+              detail: `EMOS μ=${Number(emos.predicted_mean_f || 0).toFixed(1)}°F · RAPM ${Number(rapm.n_stints || 0)} stints`
+            };
+          }
+        },
+        {
+          key: 'prop_orb',
+          endpoint: '/api/prop-orb',
+          code: 'FT-02',
+          title: 'Local-PC 15m ORB & 8-Acct Copy-Router',
+          subtitle: 'Local-PC MNQ/MES 15m ORB + 8-Account EOD Copy-Router',
+          offlineNote: 'Local-PC MNQ/MES 15m Opening Range Breakout + 8-account TopstepX/MFFU EOD copy-router guardrails.',
+          extract(d) {
+            const sig = d.signal || {};
+            const dev = d.personal_device_check || {};
+            const mac = d.macro_blackout_check || {};
+            const flt = d.fleet_summary || {};
+            return {
+              badge: mac.is_blackout ? 'MACRO BLACKOUT' : (dev.compliant ? 'DEVICE OK' : 'DEVICE BLOCK'),
+              metrics: [
+                { label: 'ORB Signal', value: `${String(sig.symbol || 'MNQ')} · ${String(sig.direction || 'FLAT')} (RVOL ${Number(sig.rvol_pct || 0).toFixed(0)}%)` },
+                { label: 'Fleet Routed', value: `${Number(flt.routed_accounts || 0)} / ${Number(flt.total_accounts || 0)} accts` },
+                { label: 'Micro Contracts', value: `${Number(flt.total_micro_contracts_routed || 0)} routed` },
+                { label: 'HJB Vol (Comb/XFA)', value: `$${Number(flt.hjb_combine_daily_vol_usd || 0).toFixed(0)} / $${Number(flt.hjb_xfa_daily_vol_usd || 0).toFixed(0)}` }
+              ],
+              detail: `Device: ${dev.compliant ? 'Compliant' : 'Non-compliant'} · Blackout: ${mac.is_blackout ? 'Active' : 'Clear'}`
+            };
+          }
+        },
+        {
+          key: 'cboe_cme',
+          endpoint: '/api/cboe-cme',
+          code: 'OR-05',
+          title: 'Cboe SPXW 0DTE & CME ZQ FOMC Feeds',
+          subtitle: 'Cboe SPXW 0DTE KXINX Digital Wedge + CME ZQ KXFED Jump',
+          offlineNote: 'Cboe SPXW 0DTE digital call-spread wedge (KXINX) + CME ZQ Fed Funds FOMC jump bridge (KXFED).',
+          extract(d) {
+            const spx = d.spxw_chain_summary || {};
+            const kxinx = d.kxinx_bridge || {};
+            const zq = d.cme_zq_summary || {};
+            const kxfed = d.kxfed_bridge || {};
+            const wedge = kxinx.kxinx_wedge_signal || {};
+            const fedCmp = kxfed.kxfed_kalshi_comparison || {};
+            return {
+              badge: String(wedge.action || wedge.signal || 'LIVE'),
+              metrics: [
+                { label: 'SPXW Spot / Strikes', value: `${Number(spx.spot_spx || 0).toFixed(1)} · ${Number(spx.strike_count || 0)} strikes` },
+                { label: 'Est. Net GEX / 1%', value: `$${(Number(spx.estimated_net_gex_usd_per_1pct || 0) / 1e6).toFixed(1)}M` },
+                { label: 'CME ZQ Quotes', value: `${Number(zq.quote_count || 0)} contracts` },
+                { label: 'KXFED Edge / Action', value: `${String(fedCmp.recommended_action || fedCmp.action || 'MONITOR')}` }
+              ],
+              detail: `SPXW Exp: ${String(spx.expiration_yymmdd || '0DTE')} · Sources: ${String(kxinx.feed_source || 'cboe')} / ${String(kxfed.feed_source || 'cme')}`
+            };
+          }
+        }
+      ];
+
+      let wave24Loaded = false;
+      let wave24Loading = false;
+      let wave24Results = null;
+
+      function renderWave24EnginesGrid(results, isOffline) {
+        const grid = document.getElementById('kp-wave24-grid');
+        const statusEl = document.getElementById('kp-wave24-status');
+        if (!grid) return;
+
+        if (isOffline) {
+          if (statusEl) statusEl.textContent = 'Offline mode (file://) · 8 endpoints staged';
+          grid.innerHTML = WAVE24_ENGINE_SPECS.map(spec => `
+            <div class="metric-card" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); background: var(--bg-surface);">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                <div>
+                  <div class="num" style="font-size: 10.5px; font-weight: 700; color: var(--ink-3); letter-spacing: 0.04em;">${escapeHtml(spec.code)} · ${escapeHtml(spec.endpoint)}</div>
+                  <div style="font-size: 13px; font-weight: 700; color: var(--ink-1); margin-top: 2px;">${escapeHtml(spec.title)}</div>
+                </div>
+                <span class="gate-chip pend num" style="white-space: nowrap;">OFFLINE</span>
+              </div>
+              <div style="font-size: 11.5px; color: var(--ink-2); line-height: 1.4;">${escapeHtml(spec.subtitle)}</div>
+              <div style="font-size: 11px; color: var(--ink-3); border-top: 1px solid var(--border); padding-top: 7px;">${escapeHtml(spec.offlineNote)}</div>
+            </div>
+          `).join('');
+          return;
+        }
+
+        const items = Array.isArray(results) ? results : [];
+        let okCount = 0;
+        const cardsHtml = WAVE24_ENGINE_SPECS.map((spec, idx) => {
+          const entry = items[idx] || { ok: false, error: 'Pending' };
+          if (entry.ok && entry.data) {
+            okCount += 1;
+            const parsed = spec.extract(entry.data);
+            const metricsHtml = (parsed.metrics || []).map(m => `
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--border);">
+                <span style="font-size: 11px; color: var(--ink-3);">${escapeHtml(m.label)}</span>
+                <span class="num" style="font-size: 11.5px; font-weight: 600; color: var(--ink-1); text-align: right;">${escapeHtml(m.value)}</span>
+              </div>
+            `).join('');
+            return `
+              <div class="metric-card" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); background: var(--bg-surface);">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                  <div>
+                    <div class="num" style="font-size: 10.5px; font-weight: 700; color: var(--ink-3); letter-spacing: 0.04em;">${escapeHtml(spec.code)} · ${escapeHtml(spec.endpoint)}</div>
+                    <div style="font-size: 13px; font-weight: 700; color: var(--ink-1); margin-top: 2px;">${escapeHtml(spec.title)}</div>
+                  </div>
+                  <span class="gate-chip pass num" style="white-space: nowrap;">${escapeHtml(parsed.badge || 'LIVE')}</span>
+                </div>
+                <div style="font-size: 11px; color: var(--ink-2);">${escapeHtml(spec.subtitle)}</div>
+                <div style="display: flex; flex-direction: column; gap: 2px;">${metricsHtml}</div>
+                <div class="num" style="font-size: 10.5px; color: var(--ink-3); padding-top: 2px;">${escapeHtml(parsed.detail || '')}</div>
+              </div>
+            `;
+          }
+          return `
+            <div class="metric-card" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); background: var(--bg-surface);">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                <div>
+                  <div class="num" style="font-size: 10.5px; font-weight: 700; color: var(--ink-3); letter-spacing: 0.04em;">${escapeHtml(spec.code)} · ${escapeHtml(spec.endpoint)}</div>
+                  <div style="font-size: 13px; font-weight: 700; color: var(--ink-1); margin-top: 2px;">${escapeHtml(spec.title)}</div>
+                </div>
+                <span class="gate-chip fail num" style="white-space: nowrap;">UNAVAILABLE</span>
+              </div>
+              <div style="font-size: 11.5px; color: var(--ink-2);">${escapeHtml(spec.subtitle)}</div>
+              <div class="num" style="font-size: 11px; color: var(--ink-3); border-top: 1px solid var(--border); padding-top: 7px;">${escapeHtml(entry.error || 'Endpoint unreachable')}</div>
+            </div>
+          `;
+        }).join('');
+
+        grid.innerHTML = cardsHtml;
+        if (statusEl) {
+          const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          statusEl.textContent = `${okCount}/8 engines live · updated ${ts}`;
+        }
+      }
+
+      async function fetchWave24EnginesSnapshot(force) {
+        if (!isHttpServed()) {
+          wave24Loaded = true;
+          renderWave24EnginesGrid(null, true);
+          return;
+        }
+        if (wave24Loading || (wave24Loaded && !force)) {
+          if (wave24Results) renderWave24EnginesGrid(wave24Results, false);
+          return;
+        }
+        wave24Loading = true;
+        const statusEl = document.getElementById('kp-wave24-status');
+        if (statusEl) statusEl.textContent = 'Fetching all 8 Wave 2–4 engines…';
+        try {
+          const settled = await Promise.allSettled(
+            WAVE24_ENGINE_SPECS.map(async spec => {
+              const resp = await cockpitFetch(spec.endpoint);
+              if (!resp.ok) {
+                throw new Error(`HTTP ${resp.status}`);
+              }
+              return await resp.json();
+            })
+          );
+          wave24Results = settled.map(res => {
+            if (res.status === 'fulfilled' && res.value && typeof res.value === 'object') {
+              return { ok: true, data: res.value };
+            }
+            const msg = res.status === 'rejected' && res.reason ? String(res.reason.message || res.reason) : 'Invalid JSON payload';
+            return { ok: false, error: msg };
+          });
+          wave24Loaded = true;
+          renderWave24EnginesGrid(wave24Results, false);
+        } finally {
+          wave24Loading = false;
+        }
+      }
+
       document.querySelectorAll('[data-kp-subview]').forEach(btn => {
         btn.addEventListener('click', () => {
           const v = btn.getAttribute('data-kp-subview') || 'STRATEGIES';
@@ -9219,14 +9543,27 @@ KXTSA-B3,25,27,200,3</textarea>
           const pW = document.getElementById('kp-parlays-wrap');
           const dW = document.getElementById('kp-directional-wrap');
           const aW = document.getElementById('kp-al08-wrap');
+          const wW = document.getElementById('kp-wave24-wrap');
           const pCtrls = document.getElementById('kp-parlay-controls');
           if (sW) sW.classList.toggle('mf-subview-hidden', v !== 'STRATEGIES');
           if (pW) pW.classList.toggle('mf-subview-hidden', v !== 'PARLAYS');
           if (dW) dW.classList.toggle('mf-subview-hidden', v !== 'DIRECTIONAL');
           if (aW) aW.classList.toggle('mf-subview-hidden', v !== 'AL08_LIVE');
+          if (wW) wW.classList.toggle('mf-subview-hidden', v !== 'WAVE24_ENGINES');
           if (pCtrls) pCtrls.classList.toggle('mf-subview-hidden', v !== 'PARLAYS');
+          if (v === 'WAVE24_ENGINES') {
+            fetchWave24EnginesSnapshot(false);
+          }
         });
       });
+
+      const kpBtnRefreshWave24 = document.getElementById('kp-btn-refresh-wave24');
+      if (kpBtnRefreshWave24) {
+        kpBtnRefreshWave24.addEventListener('click', async () => {
+          await fetchWave24EnginesSnapshot(true);
+          showToast('Refreshed all 8 Wave 2–4 live engines');
+        });
+      }
 
       document.querySelectorAll('[data-kp-bankroll]').forEach(btn => {
         btn.addEventListener('click', () => {
