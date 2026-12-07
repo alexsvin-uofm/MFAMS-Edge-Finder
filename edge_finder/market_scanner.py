@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import asdict, dataclass, is_dataclass
+from datetime import datetime
 from enum import Enum
 import json
 import math
@@ -46,12 +47,19 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import httpx
 
+from .kalshi_new_alpha_parlays import (
+    KalshiExactFeeCalculator,
+    KalshiNetNewStrategiesEngine,
+    exact_equicorrelated_student_t5_copula_prob,
+)
 from .models import FeeEngine, MatchedPair, Venue
 from .pair_matcher import PairMatcher
+from .security_guard import build_hardened_ssl_context, validate_outbound_https_url
 
 
 KALSHI_REST_V2_EVENTS_URL = "https://external-api.kalshi.com/trade-api/v2/events"
 KALSHI_REST_V2_MARKETS_URL = "https://external-api.kalshi.com/trade-api/v2/markets"
+KALSHI_REST_V2_MULTIVARIATE_EVENTS_URL = "https://api.elections.kalshi.com/trade-api/v2/events/multivariate"
 POLY_GAMMA_EVENTS_URL = "https://gamma-api.polymarket.com/events"
 POLY_GAMMA_MARKETS_URL = "https://gamma-api.polymarket.com/markets"
 
@@ -111,6 +119,12 @@ class ScannedMarketOpportunity:
     adjusted_velocity_annual_pct: float
     rank_score: float
     notes: str
+    tick_size_cents: float = 1.0
+    strike_type: str = ""
+    strike_floor: Optional[float] = None
+    strike_cap: Optional[float] = None
+    series_ticker: str = ""
+    close_ts_ms: Optional[int] = None
 
 
 # ── Shared JSON & Numeric Sanitization Helpers ───────────────────────────────
@@ -337,6 +351,242 @@ def _infer_poly_category(raw_cat: str, slug: str, title: str) -> str:
     if cat_up:
         return cat_up
     return "OTHER"
+
+
+# ── AL-08 Helpers (Timestamps, Subpenny Ranges, Sports Geofence, Parity Keys) ──
+
+
+_SPORTS_MVE_PREFIXES: Tuple[str, ...] = (
+    "SPORTS",
+    "NFL",
+    "NBA",
+    "MLB",
+    "NHL",
+    "NCAAB",
+    "NCAAF",
+    "NCAAMB",
+    "NCAAFB",
+    "PGA",
+    "SOCCER",
+    "TENNIS",
+    "MMA",
+    "UFC",
+    "WNBA",
+    "EPL",
+    "MLS",
+    "NASCAR",
+    "KXNCAA",
+    "KXNCAAMB",
+    "KXNCAAFB",
+    "KXNFL",
+    "KXNBA",
+    "KXMLB",
+    "KXNHL",
+    "KXPGA",
+    "KXSOCCER",
+    "KXTENNIS",
+    "KXMMA",
+    "KXUFC",
+    "KXWNBA",
+    "KXSPORTS",
+    "KXMVESPORTS",
+)
+
+_UNDERLYING_D_BASES = frozenset({"BTC", "ETH", "INX", "NDX", "SOL", "FED", "CPI", "GDP"})
+
+
+def _parse_optional_float(raw: Any) -> Optional[float]:
+    """Parses an optional finite float, returning `None` on missing/bool/NaN/Inf."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, str) and not raw.strip():
+        return None
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return val if math.isfinite(val) else None
+
+
+def _parse_ts_ms(raw: Any) -> Optional[int]:
+    """Parses epoch sec/ms or ISO-8601 timestamps into epoch ms, or `None`."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        val = float(raw)
+        if not math.isfinite(val) or val <= 0.0:
+            return None
+        return int(round(val * 1000.0)) if val < 1_000_000_000_000.0 else int(round(val))
+    s = str(raw).strip()
+    if not s:
+        return None
+    try:
+        val = float(s)
+        if not math.isfinite(val) or val <= 0.0:
+            return None
+        return int(round(val * 1000.0)) if val < 1_000_000_000_000.0 else int(round(val))
+    except ValueError:
+        pass
+    iso = s[:-1] + "+00:00" if s.endswith("Z") else s
+    try:
+        dt_obj = datetime.fromisoformat(iso)
+        return int(round(dt_obj.timestamp() * 1000.0))
+    except ValueError:
+        return None
+
+
+def is_sports_mve_market(
+    *,
+    category: str = "",
+    series_ticker: str = "",
+    collection_ticker: str = "",
+    event_ticker: str = "",
+    title: str = "",
+    legs: Sequence[Dict[str, Any]] = (),
+) -> bool:
+    """Classifies sports MVE contracts using category/series/collection/leg prefixes."""
+    tokens = [
+        str(category or "").strip().upper(),
+        str(series_ticker or "").strip().upper(),
+        str(collection_ticker or "").strip().upper(),
+        str(event_ticker or "").strip().upper(),
+    ]
+    for leg in legs:
+        if isinstance(leg, dict):
+            tokens.append(str(leg.get("category") or "").strip().upper())
+            tokens.append(str(leg.get("series_ticker") or "").strip().upper())
+            tokens.append(str(leg.get("event_ticker") or "").strip().upper())
+            tokens.append(str(leg.get("market_ticker") or leg.get("ticker") or "").strip().upper())
+    for tok in tokens:
+        if not tok:
+            continue
+        if tok in _SPORTS_MVE_PREFIXES:
+            return True
+        if any(tok.startswith(pfx) for pfx in _SPORTS_MVE_PREFIXES):
+            return True
+        if "SPORTS" in tok:
+            return True
+    title_up = str(title or "").upper()
+    if any(
+        re.search(rf"\b{kw}\b", title_up)
+        for kw in ("NFL", "NBA", "MLB", "NHL", "NCAAB", "NCAAF", "PGA", "SOCCER", "TENNIS", "MMA", "UFC")
+    ):
+        return True
+    return False
+
+
+def canonical_underlying_key(
+    series_ticker: str = "",
+    event_ticker: str = "",
+    title: str = "",
+) -> str:
+    """
+    Canonicalizes Kalshi sibling series/event prefixes onto one shared underlying key
+    for cross-event `S-NEW-6` matching (e.g., `KXBTC`/`KXBTCD` -> `BTC`, `KXETH`/`KXETHD` -> `ETH`,
+    `KXINX`/`KXINXD` -> `INX`, `KXCPI` -> `CPI`, `KXFED` -> `FED`).
+    """
+    raw = str(series_ticker or "").strip().upper()
+    if not raw and event_ticker:
+        raw = str(event_ticker).strip().upper().split("-", 1)[0]
+    if raw:
+        tok = raw[2:] if raw.startswith("KX") and len(raw) > 2 else raw
+        for suf in ("RANGE", "RNG"):
+            if tok.endswith(suf) and len(tok) > len(suf):
+                tok = tok[: -len(suf)]
+                break
+        if len(tok) >= 4 and tok.endswith(("D", "U", "R")) and tok[:-1] in _UNDERLYING_D_BASES:
+            tok = tok[:-1]
+        elif tok.startswith("HIGH") and len(tok) > 5 and tok.endswith(("D", "R")):
+            tok = tok[:-1]
+        if tok:
+            return tok
+    title_up = str(title or "").upper()
+    for base in ("BTC", "ETH", "INX", "NDX", "SOL", "CPI", "FED"):
+        if re.search(rf"\b{base}\b", title_up):
+            return base
+    return ""
+
+
+def extract_settlement_horizon_token(event_ticker: str = "", close_time: str = "") -> str:
+    """Extracts a canonical horizon token (e.g. `26NOV29` or `2026-11-29T21:00`)."""
+    ev = str(event_ticker or "").strip().upper()
+    if "-" in ev:
+        parts = [p for p in ev.split("-") if p]
+        if len(parts) >= 2:
+            # Prefer date-like token such as 26NOV29 or 26NOV2917
+            for part in parts[1:]:
+                if re.match(r"^\d{2}[A-Z]{3}\d{2}", part):
+                    return part
+            return parts[1]
+    ct = str(close_time or "").strip()
+    if ct:
+        return ct[:16]
+    return ""
+
+
+def horizons_match(
+    close_ts_a: Optional[int],
+    token_a: str,
+    close_ts_b: Optional[int],
+    token_b: str,
+    tol_ms: int = 300_000,
+) -> bool:
+    """Matches two contracts' settlement horizons via `close_ts_ms` tolerance or date token."""
+    if close_ts_a is not None and close_ts_b is not None:
+        return abs(int(close_ts_a) - int(close_ts_b)) <= int(tol_ms)
+    ta = str(token_a or "").strip().upper()
+    tb = str(token_b or "").strip().upper()
+    if ta and tb:
+        if ta == tb:
+            return True
+        if len(ta) >= 7 and len(tb) >= 7 and ta[:7] == tb[:7]:
+            # Only allow prefix match when neither side has conflicting hour suffix
+            if len(ta) == 7 or len(tb) == 7:
+                return True
+    return False
+
+
+def _derive_kalshi_tick_info(
+    m: Dict[str, Any],
+    ev: Dict[str, Any],
+) -> Tuple[float, bool, List[Dict[str, float]], str]:
+    """Derives `(tick_size_cents, is_tapered_deci_cent, price_ranges, price_level_structure)`."""
+    pls = str(m.get("price_level_structure") or ev.get("price_level_structure") or "").strip()
+    raw_ranges = m.get("price_ranges") if isinstance(m.get("price_ranges"), list) else ev.get("price_ranges")
+    cleaned_ranges: List[Dict[str, float]] = []
+    min_subpenny_step: Optional[float] = None
+
+    if isinstance(raw_ranges, list):
+        for r in raw_ranges:
+            if not isinstance(r, dict):
+                continue
+            st = _parse_optional_float(r.get("start"))
+            en = _parse_optional_float(r.get("end"))
+            sp = _parse_optional_float(r.get("step"))
+            if sp is not None and sp > 0.0:
+                cleaned_ranges.append(
+                    {
+                        "start": st if st is not None else 0.0,
+                        "end": en if en is not None else 1.0,
+                        "step": sp,
+                    }
+                )
+                if sp < 0.01 - 1e-12:
+                    if min_subpenny_step is None or sp < min_subpenny_step:
+                        min_subpenny_step = sp
+
+    explicit_tick = _parse_optional_float(m.get("tick_size_cents"))
+    if "tapered_deci_cent" in pls.lower():
+        tick_c = 0.1 if min_subpenny_step is None else round(min_subpenny_step * 100.0, 4)
+        return (tick_c if 0.0 < tick_c < 1.0 else 0.1), True, cleaned_ranges, pls
+    if min_subpenny_step is not None:
+        tick_c = round(min_subpenny_step * 100.0, 4)
+        return (tick_c if 0.0 < tick_c < 1.0 else 0.1), True, cleaned_ranges, pls
+    if explicit_tick is not None and 0.0 < explicit_tick < 1.0:
+        return round(explicit_tick, 4), True, cleaned_ranges, pls
+    if bool(m.get("is_tapered_deci_cent")):
+        return 0.1, True, cleaned_ranges, pls
+    return 1.0, False, cleaned_ranges, pls
 
 
 # ── Rule-Trap & Oracle Hazard Auditor ────────────────────────────────────────
@@ -630,6 +880,8 @@ class MarketAutoDiscoveryScanner:
         self.pair_matcher = pair_matcher if pair_matcher is not None else PairMatcher()
         self.auditor = auditor if auditor is not None else RuleTrapAuditor()
         self.last_cross_venue_pairs: List[MatchedPair] = []
+        self.last_multivariate_events: List[Dict[str, Any]] = []
+        self.last_al08_opportunities: Dict[str, Any] = {}
 
     @staticmethod
     def _unwrap_kalshi_events(events_payload: Any) -> Tuple[Dict[str, Dict[str, Any]], List[Tuple[Dict[str, Any], Dict[str, Any]]]]:
@@ -749,6 +1001,8 @@ class MarketAutoDiscoveryScanner:
                 mutually_exclusive = bool(ev.get("mutually_exclusive"))
             elif m.get("mutually_exclusive") is not None:
                 mutually_exclusive = bool(m.get("mutually_exclusive"))
+            elif m.get("mutually_exclusive_slate") is not None:
+                mutually_exclusive = bool(m.get("mutually_exclusive_slate"))
             else:
                 mutually_exclusive = False
 
@@ -827,6 +1081,27 @@ class MarketAutoDiscoveryScanner:
             rules_primary = str(m.get("rules_primary") or ev.get("rules_primary") or "").strip()
             rules_secondary = str(m.get("rules_secondary") or ev.get("rules_secondary") or "").strip()
             close_time = str(m.get("close_time") or m.get("expiration_time") or ev.get("strike_date") or "").strip()
+            close_ts_ms = _parse_ts_ms(
+                m.get("close_ts_ms")
+                or m.get("close_time")
+                or m.get("expiration_time")
+                or ev.get("strike_date")
+            )
+
+            tick_size_cents, is_tapered_deci_cent, price_ranges, price_level_structure = _derive_kalshi_tick_info(
+                m, ev
+            )
+            strike_type = str(m.get("strike_type") or ev.get("strike_type") or "").strip().lower()
+            floor_strike = _parse_optional_float(
+                m.get("floor_strike") if m.get("floor_strike") is not None else m.get("strike_floor")
+            )
+            cap_strike = _parse_optional_float(
+                m.get("cap_strike") if m.get("cap_strike") is not None else m.get("strike_cap")
+            )
+            k_mult_raw = _parse_optional_float(
+                m.get("kalshi_multiplier") if m.get("kalshi_multiplier") is not None else ev.get("fee_multiplier")
+            )
+            kalshi_multiplier = max(0.0, k_mult_raw) if k_mult_raw is not None else 1.0
 
             normalized.append(
                 {
@@ -852,14 +1127,25 @@ class MarketAutoDiscoveryScanner:
                     "mutually_exclusive_slate": mutually_exclusive,
                     "mve_collection_ticker": mve_collection_ticker,
                     "mve_leg_count": len(mve_legs),
+                    "mve_selected_legs": list(mve_legs),
                     "neg_risk": False,
                     "neg_risk_market_id": "",
                     "rules_primary": rules_primary,
                     "rules_secondary": rules_secondary,
                     "resolution_source": resolution_source,
                     "uma_resolution_status": "",
-                    "tick_size_cents": 1.0,
+                    "tick_size_cents": tick_size_cents,
+                    "is_tapered_deci_cent": is_tapered_deci_cent,
+                    "price_ranges": price_ranges,
+                    "price_level_structure": price_level_structure,
+                    "strike_type": strike_type,
+                    "floor_strike": floor_strike,
+                    "cap_strike": cap_strike,
+                    "strike_floor": floor_strike,
+                    "strike_cap": cap_strike,
+                    "kalshi_multiplier": kalshi_multiplier,
                     "close_time": close_time,
+                    "close_ts_ms": close_ts_ms,
                     "outcomes": ["YES", "NO"],
                     "token_ids": [],
                     "raw_market": m,
@@ -868,6 +1154,142 @@ class MarketAutoDiscoveryScanner:
             )
 
         return normalized
+
+    @staticmethod
+    def parse_kalshi_multivariate_events_payload(payload: Any) -> List[Dict[str, Any]]:
+        """
+        Normalizes Kalshi REST v2 `/events/multivariate` (or `events` / `collections` /
+        `multivariate_event_collections`) payloads into canonical dicts with finite bounds
+        and sports classification.
+        """
+        if payload is None:
+            return []
+
+        items: List[Dict[str, Any]] = []
+        if isinstance(payload, (list, tuple)):
+            items = [x for x in payload if isinstance(x, dict)]
+        elif isinstance(payload, dict):
+            for key in ("multivariate_event_collections", "collections", "events", "data"):
+                raw_seq = payload.get(key)
+                if isinstance(raw_seq, list):
+                    items = [x for x in raw_seq if isinstance(x, dict)]
+                    break
+            if not items and any(
+                k in payload for k in ("collection_ticker", "mve_collection_ticker", "event_ticker", "associated_events")
+            ):
+                items = [payload]
+
+        out: List[Dict[str, Any]] = []
+        seen_keys: set[str] = set()
+        for idx, item in enumerate(items):
+            collection_ticker = str(
+                item.get("collection_ticker")
+                or item.get("mve_collection_ticker")
+                or item.get("ticker")
+                or ""
+            ).strip().upper()
+            event_ticker = str(item.get("event_ticker") or "").strip().upper()
+            series_ticker = str(
+                item.get("series_ticker")
+                or (collection_ticker.split("-", 1)[0] if "-" in collection_ticker else "")
+                or (event_ticker.split("-", 1)[0] if "-" in event_ticker else "")
+            ).strip().upper()
+            title = str(item.get("title") or item.get("description") or collection_ticker or event_ticker).strip()
+            raw_cat = str(item.get("category") or "").strip()
+            category = _infer_kalshi_category(raw_cat, series_ticker, collection_ticker or event_ticker, title)
+            ev_status = str(item.get("status") or "open").strip().lower()
+
+            dedup_key = f"{collection_ticker}|{event_ticker}|{idx if not (collection_ticker or event_ticker) else ''}"
+            if dedup_key in seen_keys:
+                continue
+            seen_keys.add(dedup_key)
+
+            raw_markets = item.get("markets") if isinstance(item.get("markets"), list) else []
+            norm_markets = (
+                MarketAutoDiscoveryScanner.parse_kalshi_markets_payload({"markets": raw_markets}, {"events": [item]})
+                if raw_markets
+                else []
+            )
+
+            raw_legs: List[Any] = []
+            for lk in ("legs", "mve_selected_legs", "associated_events", "selected_legs"):
+                cand = item.get(lk)
+                if isinstance(cand, list) and cand:
+                    raw_legs = cand
+                    break
+            if not raw_legs and norm_markets:
+                for nm in norm_markets:
+                    m_legs = nm.get("mve_selected_legs")
+                    if isinstance(m_legs, list) and m_legs:
+                        raw_legs = m_legs
+                        break
+
+            clean_legs: List[Dict[str, Any]] = []
+            for leg in raw_legs:
+                if not isinstance(leg, dict):
+                    continue
+                l_mkt = str(leg.get("market_ticker") or leg.get("ticker") or "").strip().upper()
+                l_ev = str(leg.get("event_ticker") or "").strip().upper()
+                l_ser = str(
+                    leg.get("series_ticker")
+                    or (l_ev.split("-", 1)[0] if "-" in l_ev else (l_mkt.split("-", 1)[0] if "-" in l_mkt else ""))
+                ).strip().upper()
+                l_cat = str(leg.get("category") or "").strip().upper()
+                l_side = str(leg.get("side") or "yes").strip().lower()
+                raw_prob = _parse_optional_float(leg.get("yes_prob"))
+                if raw_prob is None:
+                    raw_prob = _parse_optional_float(leg.get("prob"))
+                if raw_prob is None:
+                    raw_prob = _parse_optional_float(leg.get("yes_settlement_value_dollars"))
+                if raw_prob is None:
+                    ya_c = _pick_kalshi_price(leg, "yes_ask_dollars", "yes_ask")
+                    yb_c = _pick_kalshi_price(leg, "yes_bid_dollars", "yes_bid")
+                    if ya_c is not None and yb_c is not None:
+                        raw_prob = 0.5 * (ya_c + yb_c) / 100.0
+                    elif ya_c is not None:
+                        raw_prob = ya_c / 100.0
+                if raw_prob is not None:
+                    if raw_prob > 1.0:
+                        raw_prob = raw_prob / 100.0
+                    raw_prob = round(max(0.01, min(0.99, raw_prob)), 6)
+                clean_legs.append(
+                    {
+                        "market_ticker": l_mkt,
+                        "event_ticker": l_ev,
+                        "series_ticker": l_ser,
+                        "category": l_cat,
+                        "side": l_side if l_side in ("yes", "no") else "yes",
+                        "yes_prob": raw_prob,
+                    }
+                )
+
+            explicit_sports = item.get("is_sports")
+            is_sports = (
+                bool(explicit_sports)
+                if isinstance(explicit_sports, bool)
+                else is_sports_mve_market(
+                    category=category,
+                    series_ticker=series_ticker,
+                    collection_ticker=collection_ticker,
+                    event_ticker=event_ticker,
+                    title=title,
+                    legs=clean_legs,
+                )
+            )
+            out.append(
+                {
+                    "collection_ticker": collection_ticker,
+                    "event_ticker": event_ticker,
+                    "series_ticker": series_ticker,
+                    "title": title,
+                    "category": category,
+                    "status": ev_status,
+                    "is_sports": is_sports,
+                    "legs": clean_legs,
+                    "markets": norm_markets,
+                }
+            )
+        return out
 
     @staticmethod
     def parse_polymarket_gamma_payload(markets_or_events_payload: Any) -> List[Dict[str, Any]]:
@@ -1364,6 +1786,20 @@ class MarketAutoDiscoveryScanner:
             adjusted_velocity_annual_pct=_finite(adjusted_velocity_annual_pct, 0.0),
             rank_score=_finite(rank_score, 0.0),
             notes="; ".join(note_parts),
+            tick_size_cents=_finite(nm.get("tick_size_cents"), 1.0),
+            strike_type=str(nm.get("strike_type") or ""),
+            strike_floor=_parse_optional_float(
+                nm.get("strike_floor") if nm.get("strike_floor") is not None else nm.get("floor_strike")
+            ),
+            strike_cap=_parse_optional_float(
+                nm.get("strike_cap") if nm.get("strike_cap") is not None else nm.get("cap_strike")
+            ),
+            series_ticker=str(nm.get("series_ticker") or ""),
+            close_ts_ms=(
+                int(nm["close_ts_ms"])
+                if isinstance(nm.get("close_ts_ms"), int) and not isinstance(nm.get("close_ts_ms"), bool)
+                else _parse_ts_ms(nm.get("close_time"))
+            ),
         )
 
     def scan_payloads(
@@ -1445,55 +1881,75 @@ class MarketAutoDiscoveryScanner:
             label: str,
             url: str,
             params: Dict[str, Any],
+            *,
+            resolve_dns: bool,
         ) -> Any:
             try:
-                if not str(url).lower().startswith("https://"):
-                    raise ValueError(f"Non-HTTPS scanner URL blocked: {url!r}")
-                resp = await active_client.get(url, params=params)
+                clean_url = validate_outbound_https_url(url, resolve_dns=resolve_dns)
+                resp = await active_client.get(clean_url, params=params)
                 resp.raise_for_status()
                 if len(resp.content) > 4_194_304:
                     raise ValueError(f"{label} response exceeded 4 MiB safety limit")
                 return resp.json()
-            except (httpx.HTTPError, ValueError, TypeError) as exc:
+            except (httpx.HTTPError, ValueError, TypeError, PermissionError, OSError) as exc:
                 errors.append(f"{label}: {type(exc).__name__}: {exc}")
                 return None
 
-        async def _fetch_all(active_client: httpx.AsyncClient) -> Tuple[Any, Any, Any, Any]:
+        async def _fetch_all(
+            active_client: httpx.AsyncClient, *, resolve_dns: bool
+        ) -> Tuple[Any, Any, Any, Any, Any]:
             return await asyncio.gather(
                 _get_json(
                     active_client,
                     "kalshi_events",
                     KALSHI_REST_V2_EVENTS_URL,
                     {"status": "open", "limit": page_limit},
+                    resolve_dns=resolve_dns,
                 ),
                 _get_json(
                     active_client,
                     "kalshi_markets",
                     KALSHI_REST_V2_MARKETS_URL,
                     {"status": "open", "limit": page_limit},
+                    resolve_dns=resolve_dns,
+                ),
+                _get_json(
+                    active_client,
+                    "kalshi_multivariate_events",
+                    KALSHI_REST_V2_MULTIVARIATE_EVENTS_URL,
+                    {"limit": page_limit},
+                    resolve_dns=resolve_dns,
                 ),
                 _get_json(
                     active_client,
                     "poly_events",
                     POLY_GAMMA_EVENTS_URL,
                     {"active": "true", "closed": "false", "limit": page_limit},
+                    resolve_dns=resolve_dns,
                 ),
                 _get_json(
                     active_client,
                     "poly_markets",
                     POLY_GAMMA_MARKETS_URL,
                     {"active": "true", "closed": "false", "limit": page_limit},
+                    resolve_dns=resolve_dns,
                 ),
             )
 
         if client is not None:
-            k_events_raw, k_markets_raw, p_events_raw, p_markets_raw = await _fetch_all(client)
+            k_events_raw, k_markets_raw, k_mve_raw, p_events_raw, p_markets_raw = await _fetch_all(
+                client, resolve_dns=False
+            )
         else:
             async with httpx.AsyncClient(
                 timeout=10.0,
+                follow_redirects=False,
+                verify=build_hardened_ssl_context(),
                 headers={"User-Agent": "MFAMS-Edge-Finder/2.0", "Accept": "application/json"},
             ) as owned_client:
-                k_events_raw, k_markets_raw, p_events_raw, p_markets_raw = await _fetch_all(owned_client)
+                k_events_raw, k_markets_raw, k_mve_raw, p_events_raw, p_markets_raw = await _fetch_all(
+                    owned_client, resolve_dns=True
+                )
 
         # Combine and deduplicate Polymarket /events and /markets payloads (preferring /events)
         combined_poly: List[Dict[str, Any]] = []
@@ -1539,13 +1995,659 @@ class MarketAutoDiscoveryScanner:
             min_hazard_filter=1.0,
         )
 
-        return _build_snapshot_dict(
+        try:
+            self.last_multivariate_events = (
+                self.parse_kalshi_multivariate_events_payload(k_mve_raw)
+                if k_mve_raw is not None
+                else []
+            )
+        except Exception as exc:
+            errors.append(f"parse_multivariate_events: {type(exc).__name__}: {exc}")
+            self.last_multivariate_events = []
+
+        try:
+            self.last_al08_opportunities = self.scan_al08_opportunities(
+                kalshi_markets_payload=k_markets_raw,
+                kalshi_events_payload=k_events_raw,
+                multivariate_events_payload=k_mve_raw,
+                bankroll_usd=safe_bankroll,
+                michigan_resident=True,
+            )
+        except Exception as exc:
+            errors.append(f"scan_al08_opportunities: {type(exc).__name__}: {exc}")
+            self.last_al08_opportunities = {}
+
+        snapshot = _build_snapshot_dict(
             source="live_rest",
             bankroll_usd=safe_bankroll,
             opportunities=opportunities,
             cross_venue_pairs=self.last_cross_venue_pairs,
             errors=errors,
         )
+        snapshot["multivariate_events"] = _to_json_safe(self.last_multivariate_events)
+        snapshot["al08_opportunities"] = _to_json_safe(self.last_al08_opportunities)
+        return snapshot
+
+    def scan_al08_opportunities(
+        self,
+        kalshi_markets_payload: Any,
+        kalshi_events_payload: Any = None,
+        multivariate_events_payload: Any = None,
+        bankroll_usd: float = 1_500.0,
+        *,
+        michigan_resident: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        Deterministic AL-08 scanner over Kalshi markets, events, and `/events/multivariate`:
+          - `S-NEW-1`: Mutually-exclusive NO-basket collateral return (`sum(yes_probs) < 1.0`)
+          - `S-NEW-2`: `tapered_deci_cent` (`tick_size_cents <= 0.1`) & extreme tail spreads
+          - `S-NEW-3`: Non-sports MVE Fréchet + Student-t5 RFQ opportunities (`3.0s` confirm gate)
+                       with hard Michigan sports geofence
+          - `S-NEW-6`: Cross-event (and same-event) Range vs. Above-K 3-leg exact parity with
+                       canonical underlying + settlement horizon matching and centicent taker fees
+        """
+        safe_bankroll = _sanitize_bankroll(bankroll_usd, default=1_500.0)
+        safe_mi = bool(michigan_resident)
+
+        kalshi_norm = (
+            self.parse_kalshi_markets_payload(kalshi_markets_payload, kalshi_events_payload)
+            if (kalshi_markets_payload is not None or kalshi_events_payload is not None)
+            else []
+        )
+        mve_events = (
+            self.parse_kalshi_multivariate_events_payload(multivariate_events_payload)
+            if multivariate_events_payload is not None
+            else []
+        )
+
+        # Index Kalshi normalized markets by ticker for MVE leg probability lookups
+        by_ticker: Dict[str, Dict[str, Any]] = {
+            str(m["ticker"]).upper(): m for m in kalshi_norm if m.get("ticker")
+        }
+        # Also include any nested markets carried inside multivariate_events_payload
+        for mev in mve_events:
+            for nm in mev.get("markets") or []:
+                t_up = str(nm.get("ticker") or "").upper()
+                if t_up and t_up not in by_ticker:
+                    by_ticker[t_up] = nm
+                    kalshi_norm.append(nm)
+
+        _active_statuses = frozenset({"", "open", "active", "initialized"})
+
+        def _is_active_market(mkt: Dict[str, Any]) -> bool:
+            st = str(mkt.get("status") or "open").strip().lower()
+            if st not in _active_statuses:
+                return False
+            raw_m = mkt.get("raw_market")
+            if isinstance(raw_m, dict):
+                if raw_m.get("finalized") is True or raw_m.get("settled") is True:
+                    return False
+                res_val = str(raw_m.get("result") or "").strip().lower()
+                if res_val in ("yes", "no", "void", "scalar"):
+                    return False
+            return True
+
+        active_kalshi_norm = [m for m in kalshi_norm if _is_active_market(m)]
+        inactive_events = {
+            str(m.get("event_ticker") or "").strip().upper()
+            for m in kalshi_norm
+            if not _is_active_market(m) and str(m.get("event_ticker") or "").strip()
+        }
+
+        # ── 1. S-NEW-1: Mutually-Exclusive NO-Basket Collateral Return ──────────
+        s_new_1_baskets: List[Dict[str, Any]] = []
+        by_event: Dict[str, List[Dict[str, Any]]] = {}
+        for m in active_kalshi_norm:
+            ev_t = str(m.get("event_ticker") or "").strip().upper()
+            if not ev_t or ev_t in inactive_events or not bool(m.get("mutually_exclusive_slate")):
+                continue
+            by_event.setdefault(ev_t, []).append(m)
+
+        for ev_t, legs in sorted(by_event.items()):
+            if len(legs) < 2:
+                continue
+            yes_probs: List[float] = []
+            leg_alloc: List[Dict[str, Any]] = []
+            for lg in legs:
+                ya = _finite(lg.get("yes_ask_cents"), 100.0)
+                mid = _finite(lg.get("mid_cents"), 50.0)
+                raw_p = (ya / 100.0) if (0.0 < ya < 100.0) else (mid / 100.0)
+                yp = round(max(0.001, min(0.999, raw_p)), 6)
+                yes_probs.append(yp)
+                no_limit = round(max(0.1, min(99.9, (1.0 - yp) * 100.0)), 2)
+                leg_alloc.append(
+                    {
+                        "ticker": lg["ticker"],
+                        "side": "NO",
+                        "yes_prob": yp,
+                        "no_limit_cents": no_limit,
+                    }
+                )
+            if sum(yes_probs) >= 1.0 - 1e-9:
+                continue
+            ev_res = KalshiNetNewStrategiesEngine.evaluate_s_new_1_collateral_return(
+                yes_probs=yes_probs,
+                bankroll_usd=max(50.0, safe_bankroll),
+            )
+            s_new_1_baskets.append(
+                {
+                    "event_ticker": ev_t,
+                    "title": str(legs[0].get("title") or ev_t),
+                    "category": str(legs[0].get("category") or "OTHER"),
+                    "leg_count": len(legs),
+                    "leg_tickers": [lg["ticker"] for lg in legs],
+                    "yes_probs": yes_probs,
+                    "gross_outlay": ev_res["gross_no_outlay_usd"],
+                    "net_locked": ev_res["net_locked_usd"],
+                    "collateral_returned": ev_res["collateral_returned_usd"],
+                    "velocity_multiplier": ev_res["velocity_multiplier_x"],
+                    "redeploy_wedge_usd": ev_res["redeploy_wedge_usd"],
+                    "redeploy_wedge_pct_of_locked": ev_res["redeploy_wedge_pct_of_locked"],
+                    "recommended_sets": ev_res["recommended_sets"],
+                    "recommended_max_gross_outlay_usd": ev_res["recommended_max_gross_outlay_usd"],
+                    "leg_allocation": leg_alloc,
+                    "action": "STAGE_BASKET",
+                }
+            )
+
+        # ── 2. S-NEW-2: Subpenny Tapered Deci-Cent & Extreme Tails ──────────────
+        s_new_2_subpenny_tails: List[Dict[str, Any]] = []
+        for m in active_kalshi_norm:
+            tick_c = _finite(m.get("tick_size_cents"), 1.0)
+            is_tapered = bool(m.get("is_tapered_deci_cent")) or tick_c <= 0.1 + 1e-9
+            yb = _finite(m.get("yes_bid_cents"), 0.0)
+            ya = _finite(m.get("yes_ask_cents"), 100.0)
+            is_tail = (0.0 < ya <= 5.0 + 1e-9) or (95.0 - 1e-9 <= yb < 100.0)
+            if not (is_tapered or is_tail):
+                continue
+            if ya <= yb:
+                continue
+            bid_c = max(0.1, min(99.8, yb))
+            ask_c = max(bid_c + (0.1 if is_tapered else 1.0), min(99.9, ya))
+            if ask_c <= bid_c or ask_c > 99.9:
+                continue
+            eval_s2 = KalshiNetNewStrategiesEngine.evaluate_s_new_2_subpenny_tails(
+                bid_cents=bid_c,
+                ask_cents=ask_c,
+                contracts=100,
+                designated_maker_series=True,
+            )
+            net_maker_edge_c = round(float(eval_s2["net_spread_per_contract_usd"]) * 100.0, 4)
+            fee_cents_per_ct = round(float(eval_s2["round_trip_maker_fee_usd"]), 4)
+            mid_p = max(0.0001, min(0.9999, 0.5 * (bid_c + ask_c) / 100.0))
+            taker_fee_cents_per_ct = round(
+                KalshiExactFeeCalculator.fee_usd(mid_p, 100, coeff=0.07), 4
+            )
+            s_new_2_subpenny_tails.append(
+                {
+                    "market_id": m["market_id"],
+                    "ticker": m["ticker"],
+                    "event_ticker": m.get("event_ticker", ""),
+                    "title": m.get("title", ""),
+                    "category": m.get("category", "OTHER"),
+                    "yes_bid_cents": round(yb, 4),
+                    "yes_ask_cents": round(ya, 4),
+                    "spread_cents": round(max(0.0, ya - yb), 4),
+                    "tick_size_cents": round(tick_c, 4),
+                    "is_tapered_deci_cent": bool(is_tapered),
+                    "net_maker_edge_cents": net_maker_edge_c,
+                    "fee_cents_per_contract": fee_cents_per_ct,
+                    "taker_fee_cents_per_contract": taker_fee_cents_per_ct,
+                    "max_tolerable_jump_prob_pct": eval_s2["max_tolerable_jump_prob_pct"],
+                    "return_on_bid_pct": eval_s2["return_on_bid_pct"],
+                    "action": (
+                        "QUOTE_SUBPENNY"
+                        if (is_tapered and net_maker_edge_c > 0.0)
+                        else ("QUOTE_TAIL" if net_maker_edge_c > 0.0 else "SKIP")
+                    ),
+                }
+            )
+
+        # ── 3. S-NEW-3: Non-Sports MVE Fréchet + Student-t5 RFQ Scanner ─────────
+        s_new_3_mve_rfqs: List[Dict[str, Any]] = []
+        seen_mve_keys: set[str] = set()
+
+        def _resolve_leg_probs(legs_seq: Sequence[Dict[str, Any]]) -> List[float]:
+            probs: List[float] = []
+            for leg in legs_seq:
+                if not isinstance(leg, dict):
+                    continue
+                lp = _parse_optional_float(leg.get("yes_prob"))
+                if lp is None:
+                    lp = _parse_optional_float(leg.get("prob"))
+                if lp is None:
+                    lp = _parse_optional_float(leg.get("yes_settlement_value_dollars"))
+                if lp is None:
+                    lt = str(leg.get("market_ticker") or leg.get("ticker") or "").strip().upper()
+                    if lt and lt in by_ticker:
+                        lp = _finite(by_ticker[lt].get("mid_cents"), 50.0) / 100.0
+                if lp is None:
+                    lp = 0.50
+                elif lp > 1.0:
+                    lp = lp / 100.0
+                if str(leg.get("side") or "yes").strip().lower() == "no":
+                    lp = 1.0 - lp
+                probs.append(round(max(0.01, min(0.99, lp)), 6))
+            return probs
+
+        def _append_mve_candidate(
+            *,
+            key_id: str,
+            collection_ticker: str,
+            event_ticker: str,
+            series_ticker: str,
+            title: str,
+            category: str,
+            is_sports: bool,
+            legs_seq: Sequence[Dict[str, Any]],
+            yes_bid_c: float,
+            yes_ask_c: float,
+        ) -> None:
+            if key_id in seen_mve_keys:
+                return
+            seen_mve_keys.add(key_id)
+
+            if is_sports and safe_mi:
+                s_new_3_mve_rfqs.append(
+                    {
+                        "market_id": key_id,
+                        "collection_ticker": collection_ticker,
+                        "event_ticker": event_ticker,
+                        "title": title,
+                        "category": category,
+                        "is_sports": True,
+                        "michigan_executable": False,
+                        "leg_count": len(legs_seq),
+                        "status": "MI_BLOCKED_SPORTS_MVE",
+                        "action": "SKIP",
+                        "rfq_confirm_delay_sec": 3.0,
+                        "net_combo_maker_edge_cents": 0.0,
+                        "net_taker_edge_cents": 0.0,
+                    }
+                )
+                return
+
+            leg_probs = _resolve_leg_probs(legs_seq)
+            if not (2 <= len(leg_probs) <= 6):
+                return
+            frechet_lo = max(0.0, sum(leg_probs) - float(len(leg_probs) - 1))
+            frechet_hi = min(leg_probs)
+            ask_c = max(0.1, min(99.0, yes_ask_c if 0.0 < yes_ask_c < 100.0 else 50.0))
+            bid_c = max(0.1, min(ask_c, yes_bid_c if 0.0 < yes_bid_c < 100.0 else max(0.1, ask_c - 2.0)))
+            rho = 0.60
+
+            if len(leg_probs) == 2:
+                mve_eval = KalshiNetNewStrategiesEngine.evaluate_s_new_3_nonsports_mve_rfq(
+                    p1=leg_probs[0],
+                    p2=leg_probs[1],
+                    rho=rho,
+                    mve_yes_ask_cents=ask_c,
+                    contracts=100,
+                )
+                t5_prob = float(mve_eval["student_t5_copula_prob"])
+                super_rep_arb_usd = float(mve_eval["min_locked_arb_per_ct_usd"])
+            else:
+                t5_prob = exact_equicorrelated_student_t5_copula_prob(leg_probs, rho)
+                mve_fee_ct = KalshiExactFeeCalculator.fee_usd(ask_c / 100.0, 100, coeff=0.07) / 100.0
+                super_rep_arb_usd = 1.0 - (
+                    (ask_c / 100.0) + sum(1.0 - p for p in leg_probs) + mve_fee_ct
+                )
+
+            p_ask = max(0.0001, min(0.9999, ask_c / 100.0))
+            p_bid = max(0.0001, min(0.9999, bid_c / 100.0))
+            combo_maker_fee_ct = KalshiExactFeeCalculator.fee_usd(p_bid, 100, coeff=0.035) / 100.0
+            taker_fee_ct = KalshiExactFeeCalculator.fee_usd(p_ask, 100, coeff=0.07) / 100.0
+
+            net_combo_maker_edge_c = round((t5_prob - p_bid - combo_maker_fee_ct) * 100.0, 4)
+            net_taker_edge_c = round((t5_prob - p_ask - taker_fee_ct) * 100.0, 4)
+            best_edge_c = max(net_combo_maker_edge_c, net_taker_edge_c)
+
+            s_new_3_mve_rfqs.append(
+                {
+                    "market_id": key_id,
+                    "collection_ticker": collection_ticker,
+                    "event_ticker": event_ticker,
+                    "title": title,
+                    "category": category,
+                    "is_sports": bool(is_sports),
+                    "michigan_executable": not (bool(is_sports) and safe_mi),
+                    "leg_count": len(leg_probs),
+                    "leg_probs": leg_probs,
+                    "frechet_bounds": [round(frechet_lo, 4), round(frechet_hi, 4)],
+                    "student_t5_prob": round(t5_prob, 6),
+                    "yes_bid_cents": round(bid_c, 4),
+                    "yes_ask_cents": round(ask_c, 4),
+                    "combo_maker_fee_cents": round(combo_maker_fee_ct * 100.0, 4),
+                    "taker_fee_cents": round(taker_fee_ct * 100.0, 4),
+                    "net_combo_maker_edge_cents": net_combo_maker_edge_c,
+                    "net_taker_edge_cents": net_taker_edge_c,
+                    "super_replication_arb_cents": round(super_rep_arb_usd * 100.0, 4),
+                    "rfq_confirm_delay_sec": 3.0,
+                    "status": "ELIGIBLE_NONSPORTS_MVE",
+                    "action": "STAGE_RFQ_3S_CONFIRM" if best_edge_c > 0.0 else "MONITOR",
+                }
+            )
+
+        for mev in mve_events:
+            if str(mev.get("status") or "open").strip().lower() not in _active_statuses:
+                continue
+            legs_seq = mev.get("legs") or []
+            col_tkr = str(mev.get("collection_ticker") or "").upper()
+            ev_tkr = str(mev.get("event_ticker") or "").upper()
+            mkts = mev.get("markets") or []
+            if len(legs_seq) < 2 and not col_tkr and not any(m.get("mve_collection_ticker") for m in mkts):
+                continue
+            active_mkts = [m for m in mkts if _is_active_market(m)]
+            if mkts and not active_mkts:
+                continue
+            ref_m = active_mkts[0] if active_mkts else by_ticker.get(ev_tkr, {})
+            if ref_m and not _is_active_market(ref_m):
+                continue
+            key_id = str(ref_m.get("ticker") or col_tkr or ev_tkr)
+            if not key_id:
+                continue
+            _append_mve_candidate(
+                key_id=key_id,
+                collection_ticker=col_tkr,
+                event_ticker=ev_tkr or str(ref_m.get("event_ticker") or ""),
+                series_ticker=str(mev.get("series_ticker") or ref_m.get("series_ticker") or ""),
+                title=str(mev.get("title") or ref_m.get("title") or key_id),
+                category=str(mev.get("category") or ref_m.get("category") or "OTHER"),
+                is_sports=bool(mev.get("is_sports")),
+                legs_seq=legs_seq,
+                yes_bid_c=_finite(ref_m.get("yes_bid_cents"), 20.0),
+                yes_ask_c=_finite(ref_m.get("yes_ask_cents"), 25.0),
+            )
+
+        for m in active_kalshi_norm:
+            col_tkr = str(m.get("mve_collection_ticker") or "").strip().upper()
+            mve_legs = m.get("mve_selected_legs") or []
+            if not col_tkr and len(mve_legs) < 2:
+                continue
+            is_sp = is_sports_mve_market(
+                category=str(m.get("category") or ""),
+                series_ticker=str(m.get("series_ticker") or ""),
+                collection_ticker=col_tkr,
+                event_ticker=str(m.get("event_ticker") or ""),
+                title=str(m.get("title") or ""),
+                legs=mve_legs,
+            )
+            _append_mve_candidate(
+                key_id=str(m["ticker"]),
+                collection_ticker=col_tkr,
+                event_ticker=str(m.get("event_ticker") or ""),
+                series_ticker=str(m.get("series_ticker") or ""),
+                title=str(m.get("title") or ""),
+                category=str(m.get("category") or "OTHER"),
+                is_sports=is_sp,
+                legs_seq=mve_legs,
+                yes_bid_c=_finite(m.get("yes_bid_cents"), 20.0),
+                yes_ask_c=_finite(m.get("yes_ask_cents"), 25.0),
+            )
+
+        # ── 4. S-NEW-6: Cross-Event Range vs Above-K 3-Leg Parity ───────────────
+        s_new_6_range_parity: List[Dict[str, Any]] = []
+        by_underlying: Dict[str, List[Dict[str, Any]]] = {}
+        for m in active_kalshi_norm:
+            st_type = str(m.get("strike_type") or "").strip().lower()
+            if st_type not in ("between", "greater"):
+                continue
+            fl = _parse_optional_float(m.get("floor_strike"))
+            if fl is None:
+                continue
+            u_key = canonical_underlying_key(
+                str(m.get("series_ticker") or ""),
+                str(m.get("event_ticker") or ""),
+                str(m.get("title") or ""),
+            )
+            if not u_key:
+                continue
+            by_underlying.setdefault(u_key, []).append(m)
+
+        seen_triples: set[Tuple[str, str, str, str]] = set()
+        for u_key, group in sorted(by_underlying.items()):
+            between_list = [
+                m
+                for m in group
+                if str(m.get("strike_type") or "").lower() == "between"
+                and _parse_optional_float(m.get("floor_strike")) is not None
+                and _parse_optional_float(m.get("cap_strike")) is not None
+                and float(m["floor_strike"]) < float(m["cap_strike"])
+            ]
+            greater_list = [
+                m
+                for m in group
+                if str(m.get("strike_type") or "").lower() == "greater"
+                and _parse_optional_float(m.get("floor_strike")) is not None
+            ]
+            for rng in between_list:
+                k1 = float(rng["floor_strike"])
+                k2 = float(rng["cap_strike"])
+                rng_ts = rng.get("close_ts_ms")
+                rng_tok = extract_settlement_horizon_token(
+                    str(rng.get("event_ticker") or ""), str(rng.get("close_time") or "")
+                )
+
+                k1_matches = [
+                    g
+                    for g in greater_list
+                    if g["ticker"] != rng["ticker"]
+                    and abs(float(g["floor_strike"]) - k1) <= 1e-6
+                    and horizons_match(
+                        rng_ts,
+                        rng_tok,
+                        g.get("close_ts_ms"),
+                        extract_settlement_horizon_token(
+                            str(g.get("event_ticker") or ""), str(g.get("close_time") or "")
+                        ),
+                    )
+                ]
+                k2_matches = [
+                    g
+                    for g in greater_list
+                    if g["ticker"] != rng["ticker"]
+                    and abs(float(g["floor_strike"]) - k2) <= 1e-6
+                    and horizons_match(
+                        rng_ts,
+                        rng_tok,
+                        g.get("close_ts_ms"),
+                        extract_settlement_horizon_token(
+                            str(g.get("event_ticker") or ""), str(g.get("close_time") or "")
+                        ),
+                    )
+                ]
+                for g1 in k1_matches:
+                    for g2 in k2_matches:
+                        if g1["ticker"] == g2["ticker"]:
+                            continue
+                        # Ensure g1 and g2 also agree on horizon when comparing directly
+                        if not horizons_match(
+                            g1.get("close_ts_ms"),
+                            extract_settlement_horizon_token(
+                                str(g1.get("event_ticker") or ""), str(g1.get("close_time") or "")
+                            ),
+                            g2.get("close_ts_ms"),
+                            extract_settlement_horizon_token(
+                                str(g2.get("event_ticker") or ""), str(g2.get("close_time") or "")
+                            ),
+                        ):
+                            continue
+
+                        yb_r = _finite(rng.get("yes_bid_cents"), 0.0)
+                        ya_r = _finite(rng.get("yes_ask_cents"), 100.0)
+                        yb_1 = _finite(g1.get("yes_bid_cents"), 0.0)
+                        ya_1 = _finite(g1.get("yes_ask_cents"), 100.0)
+                        yb_2 = _finite(g2.get("yes_bid_cents"), 0.0)
+                        ya_2 = _finite(g2.get("yes_ask_cents"), 100.0)
+
+                        m_r = max(0.0, _finite(rng.get("kalshi_multiplier"), 1.0))
+                        m_1 = max(0.0, _finite(g1.get("kalshi_multiplier"), 1.0))
+                        m_2 = max(0.0, _finite(g2.get("kalshi_multiplier"), 1.0))
+
+                        # Arb A: Buy YES Range[K1,K2] + Buy YES (>K2) + Buy NO (>K1)
+                        no_ask_1 = round(100.0 - yb_1, 4)
+                        if 0.0 < ya_r < 100.0 and 0.0 < ya_2 < 100.0 and 0.0 < no_ask_1 < 100.0:
+                            fees_a_c = round(
+                                KalshiExactFeeCalculator.fee_usd(
+                                    max(0.0001, min(0.9999, ya_r / 100.0)), 100, coeff=0.07, series_multiplier=m_r
+                                )
+                                + KalshiExactFeeCalculator.fee_usd(
+                                    max(0.0001, min(0.9999, ya_2 / 100.0)), 100, coeff=0.07, series_multiplier=m_2
+                                )
+                                + KalshiExactFeeCalculator.fee_usd(
+                                    max(0.0001, min(0.9999, no_ask_1 / 100.0)), 100, coeff=0.07, series_multiplier=m_1
+                                ),
+                                4,
+                            )
+                            cost_a_c = ya_r + ya_2 + no_ask_1 + fees_a_c
+                            edge_a_c = round(100.0 - cost_a_c, 4)
+                            if edge_a_c >= 0.5:
+                                t_key = (rng["ticker"], g1["ticker"], g2["ticker"], "ARB_A_LOWER_BOUND")
+                                if t_key not in seen_triples:
+                                    seen_triples.add(t_key)
+                                    evs = sorted({
+                                        str(rng.get("event_ticker") or ""),
+                                        str(g1.get("event_ticker") or ""),
+                                        str(g2.get("event_ticker") or ""),
+                                    })
+                                    s_new_6_range_parity.append(
+                                        {
+                                            "arb_type": "ARB_A_LOWER_BOUND",
+                                            "underlying_key": u_key,
+                                            "horizon_key": rng_tok or str(rng_ts or ""),
+                                            "cross_event": len([e for e in evs if e]) > 1,
+                                            "event_tickers": evs,
+                                            "range_ticker": rng["ticker"],
+                                            "gt_k1_ticker": g1["ticker"],
+                                            "gt_k2_ticker": g2["ticker"],
+                                            "k1": k1,
+                                            "k2": k2,
+                                            "gross_cost_cents": round(ya_r + ya_2 + no_ask_1, 4),
+                                            "total_fees_cents": fees_a_c,
+                                            "net_edge_cents": edge_a_c,
+                                            "legs": [
+                                                {
+                                                    "ticker": rng["ticker"],
+                                                    "event_ticker": rng.get("event_ticker", ""),
+                                                    "action": "BUY",
+                                                    "side": "YES",
+                                                    "limit_price_cents": ya_r,
+                                                },
+                                                {
+                                                    "ticker": g2["ticker"],
+                                                    "event_ticker": g2.get("event_ticker", ""),
+                                                    "action": "BUY",
+                                                    "side": "YES",
+                                                    "limit_price_cents": ya_2,
+                                                },
+                                                {
+                                                    "ticker": g1["ticker"],
+                                                    "event_ticker": g1.get("event_ticker", ""),
+                                                    "action": "BUY",
+                                                    "side": "NO",
+                                                    "limit_price_cents": no_ask_1,
+                                                },
+                                            ],
+                                        }
+                                    )
+
+                        # Arb B: Buy NO Range[K1,K2] + Buy NO (>K2) + Buy YES (>K1)
+                        no_ask_r = round(100.0 - yb_r, 4)
+                        no_ask_2 = round(100.0 - yb_2, 4)
+                        if 0.0 < no_ask_r < 100.0 and 0.0 < no_ask_2 < 100.0 and 0.0 < ya_1 < 100.0:
+                            fees_b_c = round(
+                                KalshiExactFeeCalculator.fee_usd(
+                                    max(0.0001, min(0.9999, no_ask_r / 100.0)), 100, coeff=0.07, series_multiplier=m_r
+                                )
+                                + KalshiExactFeeCalculator.fee_usd(
+                                    max(0.0001, min(0.9999, no_ask_2 / 100.0)), 100, coeff=0.07, series_multiplier=m_2
+                                )
+                                + KalshiExactFeeCalculator.fee_usd(
+                                    max(0.0001, min(0.9999, ya_1 / 100.0)), 100, coeff=0.07, series_multiplier=m_1
+                                ),
+                                4,
+                            )
+                            edge_b_c = round((yb_r + yb_2) - ya_1 - fees_b_c, 4)
+                            if edge_b_c >= 0.5:
+                                t_key = (rng["ticker"], g1["ticker"], g2["ticker"], "ARB_B_REVERSE_PARITY")
+                                if t_key not in seen_triples:
+                                    seen_triples.add(t_key)
+                                    evs = sorted({
+                                        str(rng.get("event_ticker") or ""),
+                                        str(g1.get("event_ticker") or ""),
+                                        str(g2.get("event_ticker") or ""),
+                                    })
+                                    s_new_6_range_parity.append(
+                                        {
+                                            "arb_type": "ARB_B_REVERSE_PARITY",
+                                            "underlying_key": u_key,
+                                            "horizon_key": rng_tok or str(rng_ts or ""),
+                                            "cross_event": len([e for e in evs if e]) > 1,
+                                            "event_tickers": evs,
+                                            "range_ticker": rng["ticker"],
+                                            "gt_k1_ticker": g1["ticker"],
+                                            "gt_k2_ticker": g2["ticker"],
+                                            "k1": k1,
+                                            "k2": k2,
+                                            "gross_cost_cents": round(no_ask_r + no_ask_2 + ya_1, 4),
+                                            "total_fees_cents": fees_b_c,
+                                            "net_edge_cents": edge_b_c,
+                                            "legs": [
+                                                {
+                                                    "ticker": rng["ticker"],
+                                                    "event_ticker": rng.get("event_ticker", ""),
+                                                    "action": "BUY",
+                                                    "side": "NO",
+                                                    "limit_price_cents": no_ask_r,
+                                                },
+                                                {
+                                                    "ticker": g2["ticker"],
+                                                    "event_ticker": g2.get("event_ticker", ""),
+                                                    "action": "BUY",
+                                                    "side": "NO",
+                                                    "limit_price_cents": no_ask_2,
+                                                },
+                                                {
+                                                    "ticker": g1["ticker"],
+                                                    "event_ticker": g1.get("event_ticker", ""),
+                                                    "action": "BUY",
+                                                    "side": "YES",
+                                                    "limit_price_cents": ya_1,
+                                                },
+                                            ],
+                                        }
+                                    )
+
+        return _to_json_safe(
+            {
+                "bankroll_usd": round(safe_bankroll, 2),
+                "michigan_resident": safe_mi,
+                "s_new_1_baskets": s_new_1_baskets,
+                "s_new_2_subpenny_tails": s_new_2_subpenny_tails,
+                "s_new_3_mve_rfqs": s_new_3_mve_rfqs,
+                "s_new_6_range_parity": s_new_6_range_parity,
+                "summary": {
+                    "s_new_1_count": len(s_new_1_baskets),
+                    "s_new_2_count": len(s_new_2_subpenny_tails),
+                    "s_new_3_count": len(s_new_3_mve_rfqs),
+                    "s_new_3_mi_blocked_count": sum(
+                        1 for r in s_new_3_mve_rfqs if r.get("status") == "MI_BLOCKED_SPORTS_MVE"
+                    ),
+                    "s_new_6_count": len(s_new_6_range_parity),
+                    "total_al08_signals": (
+                        len(s_new_1_baskets)
+                        + len(s_new_2_subpenny_tails)
+                        + len(s_new_3_mve_rfqs)
+                        + len(s_new_6_range_parity)
+                    ),
+                },
+            }
+        )
+
+
+def parse_kalshi_multivariate_events_payload(payload: Any) -> List[Dict[str, Any]]:
+    """Module-level alias for `MarketAutoDiscoveryScanner.parse_kalshi_multivariate_events_payload`."""
+    return MarketAutoDiscoveryScanner.parse_kalshi_multivariate_events_payload(payload)
 
 
 def _build_snapshot_dict(

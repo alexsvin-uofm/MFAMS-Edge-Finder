@@ -29,8 +29,10 @@ from pathlib import Path
 import time
 from typing import Any, Callable, Dict, List, Optional, Set
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
+
+from .al08_pods import build_al08_live_scanner_snapshot
 
 from .bus import BookTopology, MarketEvent, UnifiedEventBus
 from .cloud_daemon import CloudTraderDaemon, build_default_cloud_status_snapshot
@@ -620,6 +622,11 @@ def create_cockpit_app(
         """Serves the Cloud-Light / Slate-Dark Cockpit UI (`ui/index.html`)."""
         return FileResponse(str(ui_html_path))
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def serve_favicon() -> Response:
+        """Silences browser `/favicon.ico` 404 noise with an empty 204 response."""
+        return Response(status_code=204)
+
     @app.get("/api/state")
     async def get_state() -> JSONResponse:
         """REST snapshot of L2 books, OMS, double-entry equity, risk firewall, pool, and tiers."""
@@ -950,7 +957,15 @@ def create_cockpit_app(
             False,
             False,
         ):
-            return JSONResponse(cached_default_alpha_parlays)
+            payload = dict(cached_default_alpha_parlays)
+            payload["live_scanners"] = _to_json_safe(
+                build_al08_live_scanner_snapshot(
+                    bus=bus,
+                    bankroll_usd=safe_w,
+                    michigan_resident=safe_mi,
+                )
+            )
+            return JSONResponse(payload)
         try:
             await asyncio.wait_for(parlay_compute_sem.acquire(), timeout=2.0)
         except asyncio.TimeoutError:
@@ -970,7 +985,15 @@ def create_cockpit_app(
             )
         finally:
             parlay_compute_sem.release()
-        return JSONResponse(_to_json_safe(raw_ap))
+        payload = dict(_to_json_safe(raw_ap))
+        payload["live_scanners"] = _to_json_safe(
+            build_al08_live_scanner_snapshot(
+                bus=bus,
+                bankroll_usd=safe_w,
+                michigan_resident=safe_mi,
+            )
+        )
+        return JSONResponse(payload)
 
     @app.get("/api/fastcore-bench")
     async def get_fastcore_bench(iterations: Optional[float] = None) -> JSONResponse:

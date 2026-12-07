@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, is_dataclass, replace
+from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from enum import Enum
 import json
 import math
@@ -46,8 +46,14 @@ import urllib.parse
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from .alpha_models import BinaryMakerQuote, ForecastAndKellyEngine
+from .alpha_models import BinaryMakerQuote, ForecastAndKellyEngine, clamp_prob, logit, sigmoid
+from .al08_pods import Al08PodSuite
 from .bus import BookTopology, MarketEvent, UnifiedEventBus
+from .custom_pod_loader import (
+    CustomPodDiscoveryResult,
+    SafeCustomPodAdapter,
+    discover_and_instantiate_custom_pods,
+)
 from .fastcore_bridge import fast_platt_pava_calibrate_and_murphy
 from .kalshi_executor import (
     KalshiEnvironment,
@@ -187,6 +193,11 @@ class ShadowSessionConfig:
     min_murphy_brier_skill_score: float = 0.0
     murphy_gate_min_samples: int = 6
     pod6_queue_hazard_shield: bool = False
+    michigan_resident: bool = True
+    enable_al08_pods: bool = False
+    al08_rfq_confirm_delay_ns: int = 3_000_000_000
+    enable_custom_pods: bool = False
+    custom_pods_dir: Optional[Path] = None
 
     def __post_init__(self) -> None:
         try:
@@ -285,6 +296,21 @@ class ShadowSessionConfig:
             )
         self.murphy_gate_min_samples = int(self.murphy_gate_min_samples)
         self.pod6_queue_hazard_shield = bool(self.pod6_queue_hazard_shield)
+        self.michigan_resident = bool(self.michigan_resident)
+        self.enable_al08_pods = bool(self.enable_al08_pods)
+        if (
+            isinstance(self.al08_rfq_confirm_delay_ns, bool)
+            or not isinstance(self.al08_rfq_confirm_delay_ns, int)
+            or self.al08_rfq_confirm_delay_ns < 0
+        ):
+            raise ValueError(
+                "al08_rfq_confirm_delay_ns must be an int >= 0, "
+                f"got {self.al08_rfq_confirm_delay_ns!r}"
+            )
+        self.al08_rfq_confirm_delay_ns = int(self.al08_rfq_confirm_delay_ns)
+        self.enable_custom_pods = bool(self.enable_custom_pods)
+        if self.custom_pods_dir is not None and not isinstance(self.custom_pods_dir, Path):
+            self.custom_pods_dir = Path(self.custom_pods_dir)
 
 
 @dataclass
@@ -335,6 +361,8 @@ class ShadowSessionReport:
     murphy_calibration: Optional[Dict[str, Any]] = None
     pod_murphy_by_strategy: Optional[Dict[str, Dict[str, Any]]] = None
     online_calibrations_applied: int = 0
+    al08_metrics: Dict[str, Any] = field(default_factory=dict)
+    custom_pods: Dict[str, Any] = field(default_factory=dict)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -651,6 +679,17 @@ class _VpinSpreadWideningProxy:
         self.portfolio = portfolio
         self.widen_adjustments: int = 0
 
+    def _resolve_tick_size_cents(self, pair_id: str) -> float:
+        sm = self.bus.single_markets.get(pair_id)
+        if sm is not None:
+            return max(0.05, _finite(getattr(sm.instrument, "tick_size_cents", 1.0), 1.0))
+        sl = self.bus._leg_to_slate.get(pair_id)
+        if sl is not None:
+            leg = sl.legs.get(pair_id)
+            if leg is not None:
+                return max(0.05, _finite(getattr(leg.instrument, "tick_size_cents", 1.0), 1.0))
+        return 1.0
+
     def _widen_price(
         self,
         pair_id: str,
@@ -668,14 +707,50 @@ class _VpinSpreadWideningProxy:
             return limit_price_cents
 
         mid_c = float(book.mid_yes_cents)
-        if not (1.0 <= mid_c <= 99.0):
-            return limit_price_cents
-
+        tick_c = self._resolve_tick_size_cents(pair_id)
         yes_px = (
             float(limit_price_cents)
             if side == OrderSide.YES
             else round(100.0 - float(limit_price_cents), 2)
         )
+
+        if tick_c < 1.0:
+            if not (0.1 <= mid_c <= 99.9):
+                return limit_price_cents
+            step = max(0.05, float(tick_c))
+            half_c = max(step, abs(mid_c - yes_px))
+            base_bid = max(0.1, min(99.9 - step, mid_c - half_c))
+            base_ask = min(99.9, max(0.1 + step, mid_c + half_c))
+            if base_bid >= base_ask:
+                base_bid = max(0.1, mid_c - step)
+                base_ask = min(99.9, mid_c + step)
+
+            r_x = logit(clamp_prob(mid_c / 100.0, 0.0005))
+            half_bid_x = max(1e-4, r_x - logit(clamp_prob(base_bid / 100.0, 0.0005))) * mult
+            half_ask_x = max(1e-4, logit(clamp_prob(base_ask / 100.0, 0.0005)) - r_x) * mult
+
+            new_bid = max(0.1, min(99.9 - step, sigmoid(r_x - half_bid_x) * 100.0))
+            new_ask = min(99.9, max(0.1 + step, sigmoid(r_x + half_ask_x) * 100.0))
+            if new_bid >= new_ask:
+                new_bid = max(0.1, mid_c - step)
+                new_ask = min(99.9, mid_c + step)
+            new_bid_no = 100.0 - new_ask
+
+            if action == OrderAction.BUY and side == OrderSide.YES:
+                target = min(float(limit_price_cents), new_bid)
+            elif action == OrderAction.BUY and side == OrderSide.NO:
+                target = min(float(limit_price_cents), new_bid_no)
+            elif action == OrderAction.SELL and side == OrderSide.YES:
+                target = max(float(limit_price_cents), new_ask)
+            else:
+                target = max(float(limit_price_cents), 100.0 - new_bid)
+
+            snapped = round(round(target / step) * step, 2)
+            return round(max(0.1, min(99.9, snapped)), 2)
+
+        if not (1.0 <= mid_c <= 99.0):
+            return limit_price_cents
+
         half_c = max(1.0, abs(mid_c - yes_px))
         base_bid = max(1.0, min(98.0, mid_c - half_c))
         base_ask = min(99.0, max(2.0, mid_c + half_c))
@@ -1007,6 +1082,28 @@ class AutonomousShadowDesk:
             self.bus.subscribe_universal(self._dispatch_pod4)
             self.bus.subscribe_universal(self._dispatch_pod5)
             self.bus.subscribe_universal(self._dispatch_pod6)
+
+            self.al08_suite: Optional[Al08PodSuite] = None
+            if self.config.enable_al08_pods:
+                self.al08_suite = Al08PodSuite(
+                    self.widen_proxy,
+                    self.portfolio,
+                    confirm_delay_ns=self.config.al08_rfq_confirm_delay_ns,
+                    michigan_resident=self.config.michigan_resident,
+                )
+                self.bus.subscribe_universal(self._dispatch_al08)
+
+            self.custom_pod_discovery: Optional[CustomPodDiscoveryResult] = None
+            self.custom_pods: List[SafeCustomPodAdapter] = []
+            if self.config.enable_custom_pods:
+                self.custom_pod_discovery = discover_and_instantiate_custom_pods(
+                    self.widen_proxy,
+                    self.portfolio,
+                    custom_pods_dir=self.config.custom_pods_dir,
+                )
+                self.custom_pods = list(self.custom_pod_discovery.adapters)
+                for adapter in self.custom_pods:
+                    self.bus.subscribe_universal(adapter.on_event)
         except Exception:
             self.close()
             raise
@@ -1078,6 +1175,10 @@ class AutonomousShadowDesk:
             self.pod6.on_event(event, state)
             return
         self._dispatch_kalshi_pod(self.pod6, event, state, allow_slate=False)
+
+    def _dispatch_al08(self, event: MarketEvent, state: BookTopology) -> None:
+        if self.al08_suite is not None:
+            self.al08_suite.on_event(event, state)
 
     def calibrate_pod_forecast(
         self,
@@ -1545,9 +1646,16 @@ class AutonomousShadowDesk:
                 title=opp.title,
                 category=cat,
                 slate_id=slate_id,
+                strike_floor=opp.strike_floor,
+                strike_cap=opp.strike_cap,
                 venue=venue_enum,
+                close_ts_ms=opp.close_ts_ms,
                 mutually_exclusive_slate=bool(opp.mutually_exclusive_slate),
                 rule_verified=True,
+                strike_type=str(opp.strike_type or ""),
+                tick_size_cents=max(0.05, _finite(getattr(opp, "tick_size_cents", 1.0), 1.0)),
+                event_ticker=str(opp.event_ticker or ""),
+                series_ticker=str(opp.series_ticker or ""),
             )
 
         if (
@@ -1896,6 +2004,36 @@ class AutonomousShadowDesk:
             blocking_reasons=blocking_reasons,
         )
 
+        al08_metrics_snap = (
+            self.al08_suite.metrics_snapshot()
+            if self.al08_suite is not None
+            else {}
+        )
+        custom_pods_snap: Dict[str, Any] = {
+            "enabled": bool(self.config.enable_custom_pods),
+            "directory": (
+                self.custom_pod_discovery.directory
+                if self.custom_pod_discovery is not None
+                else (str(self.config.custom_pods_dir) if self.config.custom_pods_dir is not None else "")
+            ),
+            "loaded_custom_pods": (
+                [r.strategy_id for r in self.custom_pod_discovery.records if r.status == "LOADED"]
+                if self.custom_pod_discovery is not None
+                else []
+            ),
+            "custom_pod_errors": (
+                list(self.custom_pod_discovery.errors)
+                + [
+                    f"{ad.strategy_id}: {err}"
+                    for ad in self.custom_pods
+                    for err in ad.errors
+                ]
+                if self.custom_pod_discovery is not None
+                else []
+            ),
+            "adapters": [ad.to_dict() for ad in self.custom_pods],
+        }
+
         return ShadowSessionReport(
             mode=self.config.mode.value,
             discovered_count=self.discovered_count,
@@ -1921,6 +2059,8 @@ class AutonomousShadowDesk:
             murphy_calibration=murphy_cal,
             pod_murphy_by_strategy=pod_murphy_map,
             online_calibrations_applied=self.online_calibrations_applied,
+            al08_metrics=al08_metrics_snap,
+            custom_pods=custom_pods_snap,
         )
 
     def close(self) -> None:
@@ -2004,7 +2144,13 @@ def _reconstruct_scanner_inputs(
     return opps, pairs
 
 
-async def _execute_default_shadow_session(safe_bankroll: float) -> Dict[str, Any]:
+async def _execute_default_shadow_session(
+    safe_bankroll: float,
+    *,
+    enable_al08_pods: bool = False,
+    enable_custom_pods: bool = False,
+    custom_pods_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
     opps, pairs = _reconstruct_scanner_inputs(safe_bankroll)
 
     # Augment scanner output with partner legs for Pod1 (TSA counter) & Pod4 (Chicago weather)
@@ -2125,6 +2271,9 @@ async def _execute_default_shadow_session(safe_bankroll: float) -> Dict[str, Any
         target_words={"KXEARNINGS-26NOV29-INFLATION": "inflation"},
         vpin_bucket_volume=250.0,
         vpin_window_n=10,
+        enable_al08_pods=enable_al08_pods,
+        enable_custom_pods=enable_custom_pods,
+        custom_pods_dir=custom_pods_dir,
     )
 
     with AutonomousShadowDesk(config=cfg) as desk:
@@ -2471,11 +2620,24 @@ async def _execute_default_shadow_session(safe_bankroll: float) -> Dict[str, Any
         )
 
 
-def build_default_shadow_snapshot(bankroll_usd: float = 10_000.0) -> Dict[str, Any]:
+def build_default_shadow_snapshot(
+    bankroll_usd: float = 10_000.0,
+    *,
+    enable_al08_pods: bool = False,
+    enable_custom_pods: bool = False,
+    custom_pods_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
     """
     Runs a deterministic offline closed-loop `AutonomousShadowDesk` session and returns
     a strictly JSON-safe summary dictionary for `/api/shadow` and `run_cockpit.py shadow`.
     """
     raw_val = _finite(bankroll_usd, 10_000.0)
     safe_bankroll = max(100.0, raw_val)
-    return _run_coro_sync(_execute_default_shadow_session(safe_bankroll))
+    return _run_coro_sync(
+        _execute_default_shadow_session(
+            safe_bankroll,
+            enable_al08_pods=enable_al08_pods,
+            enable_custom_pods=enable_custom_pods,
+            custom_pods_dir=custom_pods_dir,
+        )
+    )

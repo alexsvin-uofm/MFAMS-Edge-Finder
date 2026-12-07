@@ -245,6 +245,10 @@ class MarketInstrument:
     settlement_ts_ms: Optional[int] = None
     mutually_exclusive_slate: bool = True
     rule_verified: bool = True
+    strike_type: str = ""
+    tick_size_cents: float = 1.0
+    event_ticker: str = ""
+    series_ticker: str = ""
 
     def as_matched_pair(self) -> MatchedPair:
         """Adapter providing `MatchedPair` fee parameters for `FeeEngine` calls."""

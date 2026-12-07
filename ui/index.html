@@ -2153,8 +2153,9 @@ KXTSA-B3,25,27,200,3</textarea>
             <button type="button" class="seg-tab active" data-kp-subview="STRATEGIES">7 Net-New Kalshi Edges (S-NEW-1..7)</button>
             <button type="button" class="seg-tab" data-kp-subview="PARLAYS">Tail-Parlay Copula &amp; $23,125 Floor Lab</button>
             <button type="button" class="seg-tab" data-kp-subview="DIRECTIONAL">Directional Hurdles &amp; Winner's Curse</button>
+            <button type="button" class="seg-tab" data-kp-subview="AL08_LIVE">Live AL-08 Scanners (S-NEW-1/2/3/6)</button>
           </div>
-          <span class="mf-view-caption">Analytical Pricing &amp; Sizing Lab · Live scanners pending (AL-08) · Exact Student-t5 quadrature · Centicent fee ceiling.</span>
+          <span class="mf-view-caption">Analytical Pricing &amp; Sizing Lab · Live AL-08 Scanners Active (S-NEW-1/2/3/6 · 3s RFQ Gate) · Exact Student-t5 quadrature · Centicent fee ceiling.</span>
         </div>
 
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
@@ -2250,6 +2251,38 @@ KXTSA-B3,25,27,200,3</textarea>
               <span>Direct Centicent Ceiling · C = 100 Contracts · 1.0¢ Half-Spread</span>
             </div>
             <div id="kp-hurdle-body"></div>
+          </div>
+        </div>
+
+        <div id="kp-al08-wrap" class="mf-subview-hidden" style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>AL-08 UnifiedEventBus Live Scanners · S-NEW-1 / S-NEW-2 / S-NEW-3 (3s RFQ Gate) / S-NEW-6</span>
+              <span>Michigan Geofence Active · Centicent Exact Fee Bounds</span>
+            </div>
+            <div id="kp-al08-summary"></div>
+          </div>
+          <div class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>S-NEW-1 Collateral Return NO-Baskets &amp; S-NEW-2 Subpenny 0.1¢ Tails</span>
+              <span>Mutually-Exclusive Slate Velocity &amp; Tapered Deci-Cent Micro-Spreads</span>
+            </div>
+            <div id="kp-al08-s1-body"></div>
+            <div id="kp-al08-s2-body"></div>
+          </div>
+          <div class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>S-NEW-3 Non-Sports MVE RFQs (3s Confirm Gate: PENDING / CONFIRMED / MI_BLOCKED)</span>
+              <span>Fréchet Super-Replication &amp; Student-t5 Copula Bounds</span>
+            </div>
+            <div id="kp-al08-s3-body"></div>
+          </div>
+          <div class="l2-col-box">
+            <div class="l2-col-hdr">
+              <span>S-NEW-6 Cross-Event Range vs. Above-K 3-Leg Parity Arbs</span>
+              <span>Canonical Underlying &amp; Settlement Horizon Matching</span>
+            </div>
+            <div id="kp-al08-s6-body"></div>
           </div>
         </div>
       </div>
@@ -8833,6 +8866,25 @@ KXTSA-B3,25,27,200,3</textarea>
               { mid_prob: 0.90, ask_prob: 0.91, taker_fee_m1_cents: 0.573, breakeven_edge_m1_cents: 1.573, breakeven_edge_m05_cents: 1.287, desig_maker_fee_cents: 0.171 },
               { mid_prob: 0.95, ask_prob: 0.96, taker_fee_m1_cents: 0.269, breakeven_edge_m1_cents: 1.269, breakeven_edge_m05_cents: 1.134, desig_maker_fee_cents: 0.099 }
             ]
+          },
+          live_scanners: {
+            bankroll_usd: w,
+            michigan_resident: Boolean(miMode),
+            source: 'offline_approx',
+            s_new_1_baskets: [
+              { event_ticker: 'KXFEDDEC-26NOV29', leg_count: 3, gross_outlay: 2.25, net_locked: 0.25, velocity_multiplier: 9.0, redeploy_wedge_pct_of_locked: 5.48, action: 'STAGE_BASKET' }
+            ],
+            s_new_2_subpenny_tails: [
+              { ticker: 'KXTAIL-26NOV29-EXTREME', yes_bid_cents: 2.1, yes_ask_cents: 2.9, tick_size_cents: 0.1, is_tapered_deci_cent: true, net_maker_edge_cents: 0.715, max_tolerable_jump_prob_pct: 4.01, action: 'QUOTE_SUBPENNY' }
+            ],
+            s_new_3_mve_rfqs: [
+              { market_id: 'KXMVE-MACRO-26NOV29-C1', category: 'MACRO', is_sports: false, michigan_executable: true, frechet_bounds: [0.15, 0.55], net_combo_maker_edge_cents: 5.2, rfq_confirm_delay_sec: 3.0, status: 'PENDING', action: 'STAGE_RFQ_3S_CONFIRM' },
+              { market_id: 'KXMVESPORTS-26NOV29-DET', category: 'SPORTS', is_sports: true, michigan_executable: false, frechet_bounds: [0.15, 0.55], net_combo_maker_edge_cents: 0.0, rfq_confirm_delay_sec: 3.0, status: miMode ? 'MI_BLOCKED' : 'CONFIRMED', action: miMode ? 'SKIP' : 'STAGE_RFQ_3S_CONFIRM' }
+            ],
+            s_new_6_range_parity: [
+              { arb_type: 'ARB_A_LOWER_BOUND', underlying_key: 'BTC', cross_event: true, range_ticker: 'KXBTC-26NOV29-B95000T96000', gt_k1_ticker: 'KXBTCD-26NOV29-A95000', gt_k2_ticker: 'KXBTCD-26NOV29-A96000', net_edge_cents: 6.1 }
+            ],
+            summary: { s_new_1_count: 1, s_new_2_count: 1, s_new_3_count: 2, s_new_3_mi_blocked_count: miMode ? 1 : 0, s_new_6_count: 1, total_al08_signals: 5 }
           }
         };
       }
@@ -8895,7 +8947,7 @@ KXTSA-B3,25,27,200,3</textarea>
         return _executeKalshiParlayFetch();
       }
 
-      function renderKalshiParlayLabStage() {
+      function renderKalshiParlayLabStage(data) {
         const w = Math.max(50, Number(state.kpBankrollUsd || 1500));
         document.querySelectorAll('[data-kp-bankroll]').forEach(b => {
           b.classList.toggle('active', Math.abs(parseInt(b.getAttribute('data-kp-bankroll'), 10) - w) < 1);
@@ -8911,8 +8963,8 @@ KXTSA-B3,25,27,200,3</textarea>
         if (kcLbl) kcLbl.textContent = String(Number(state.kpKCluster || 5));
         if (pCtrls) pCtrls.classList.toggle('mf-subview-hidden', state.kpSubView !== 'PARLAYS');
 
-        const live = state.kalshiParlaySnapshot;
-        const matchLive = _kpMatchesLiveSnapshot(live, w);
+        const live = (data && typeof data === 'object') ? data : state.kalshiParlaySnapshot;
+        const matchLive = Boolean(data && typeof data === 'object') || _kpMatchesLiveSnapshot(live, w);
 
         const snap = matchLive
           ? live
@@ -9053,6 +9105,102 @@ KXTSA-B3,25,27,200,3</textarea>
           hBody.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>Market Mid</th><th>Ask (1¢ HS)</th><th>Taker Fee (M=1)</th><th>Min Edge Δp* (M=1)</th><th>Min Edge Δp* (M=0.5)</th><th>Maker Fee (@Bid)</th></tr></thead><tbody>${hRows}</tbody></table></div>`;
         }
 
+        // 4. Render AL-08 Live Scanners (S-NEW-1 / S-NEW-2 / S-NEW-3 / S-NEW-6)
+        const ls = snap.live_scanners || {};
+        const lsSum = ls.summary || {};
+        const lsSumEl = document.getElementById('kp-al08-summary');
+        if (lsSumEl) {
+          const srcTxt = String(ls.source || 'offline_benchmark');
+          lsSumEl.innerHTML = `
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; padding: 8px 4px;">
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">S-NEW-1 NO-Baskets</div>
+                <div class="metric-val num" style="font-size:18px;">${Number(lsSum.s_new_1_count || 0)}</div>
+                <div class="metric-sub">Source: ${escapeHtml(srcTxt)}</div>
+              </div>
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">S-NEW-2 Subpenny (0.1¢)</div>
+                <div class="metric-val num" style="font-size:18px;">${Number(lsSum.s_new_2_count || 0)}</div>
+                <div class="metric-sub">Tapered Deci-Cent &amp; Tails</div>
+              </div>
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">S-NEW-3 MVE RFQs (3s Gate)</div>
+                <div class="metric-val num" style="font-size:18px;">${Number(lsSum.s_new_3_count || 0)}</div>
+                <div class="metric-sub">MI Blocked: ${Number(lsSum.s_new_3_mi_blocked_count || 0)}</div>
+              </div>
+              <div class="metric-card" style="padding:12px;">
+                <div class="metric-lbl">S-NEW-6 3-Leg Range Parity</div>
+                <div class="metric-val num" style="font-size:18px; color:var(--gain-deep);">${Number(lsSum.s_new_6_count || 0)}</div>
+                <div class="metric-sub">Total AL-08 Signals: ${Number(lsSum.total_al08_signals || 0)}</div>
+              </div>
+            </div>
+          `;
+        }
+        const s1El = document.getElementById('kp-al08-s1-body');
+        if (s1El) {
+          const s1Rows = (ls.s_new_1_baskets || []).map(b => `
+            <tr>
+              <td class="num" style="font-weight:700;">${escapeHtml(b.event_ticker || '')}</td>
+              <td class="num">${Number(b.leg_count || 0)}</td>
+              <td class="num">$${Number(b.gross_outlay || 0).toFixed(2)}</td>
+              <td class="num">$${Number(b.net_locked || 0).toFixed(2)}</td>
+              <td class="num" style="color:var(--gain-deep); font-weight:700;">${Number(b.velocity_multiplier || 0).toFixed(2)}×</td>
+              <td><span class="gate-chip pass">${escapeHtml(b.action || 'STAGE_BASKET')}</span></td>
+            </tr>
+          `).join('') || '<tr><td colspan="6" style="color:var(--ink-3);">No active S-NEW-1 baskets</td></tr>';
+          s1El.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>S-NEW-1 Event Slate</th><th>Legs</th><th>Gross Outlay</th><th>Net Locked</th><th>Velocity Mult</th><th>Action</th></tr></thead><tbody>${s1Rows}</tbody></table></div>`;
+        }
+        const s2El = document.getElementById('kp-al08-s2-body');
+        if (s2El) {
+          const s2Rows = (ls.s_new_2_subpenny_tails || []).map(t2 => `
+            <tr>
+              <td class="num" style="font-weight:700;">${escapeHtml(t2.ticker || t2.market_id || '')}</td>
+              <td class="num">${Number(t2.yes_bid_cents || 0).toFixed(1)}¢ / ${Number(t2.yes_ask_cents || 0).toFixed(1)}¢</td>
+              <td class="num">${Number(t2.tick_size_cents || 1.0).toFixed(1)}¢${t2.is_tapered_deci_cent ? ' (deci)' : ''}</td>
+              <td class="num" style="color:var(--gain-deep); font-weight:700;">+${Number(t2.net_maker_edge_cents || 0).toFixed(3)}¢</td>
+              <td class="num">${Number(t2.max_tolerable_jump_prob_pct || 0).toFixed(2)}%</td>
+              <td><span class="gate-chip ${t2.action === 'SKIP' ? 'warn' : 'pass'}">${escapeHtml(t2.action || 'QUOTE_SUBPENNY')}</span></td>
+            </tr>
+          `).join('') || '<tr><td colspan="6" style="color:var(--ink-3);">No active S-NEW-2 tails</td></tr>';
+          s2El.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>S-NEW-2 Market</th><th>Bid / Ask</th><th>Tick Size</th><th>Net Maker Edge</th><th>Max Jump q*</th><th>Action</th></tr></thead><tbody>${s2Rows}</tbody></table></div>`;
+        }
+        const s3El = document.getElementById('kp-al08-s3-body');
+        if (s3El) {
+          const s3Rows = (ls.s_new_3_mve_rfqs || []).map(r => {
+            const rawSt = String(r.status || 'PENDING');
+            const isBlk = rawSt.includes('MI_BLOCKED') || r.michigan_executable === false;
+            const isConf = rawSt.includes('CONFIRMED') || rawSt.includes('ELIGIBLE');
+            const chipCls = isBlk ? 'fail' : (isConf ? 'pass' : 'warn');
+            const statusLabel = isBlk ? 'MI_BLOCKED' : (rawSt === 'ELIGIBLE_NONSPORTS_MVE' ? 'PENDING / CONFIRMED' : rawSt);
+            const fb = Array.isArray(r.frechet_bounds) ? r.frechet_bounds : [0, 1];
+            return `
+              <tr class="${isBlk ? 'tier-row-killed' : ''}">
+                <td class="num" style="font-weight:700;">${escapeHtml(r.market_id || '')}</td>
+                <td>${escapeHtml(r.category || '')}</td>
+                <td class="num">[${(Number(fb[0] || 0) * 100).toFixed(1)}¢, ${(Number(fb[1] || 1) * 100).toFixed(1)}¢]</td>
+                <td class="num">${Number(r.net_combo_maker_edge_cents || 0) >= 0 ? '+' : ''}${Number(r.net_combo_maker_edge_cents || 0).toFixed(2)}¢</td>
+                <td class="num">${Number(r.rfq_confirm_delay_sec || 3.0).toFixed(1)}s</td>
+                <td><span class="gate-chip ${chipCls}">${escapeHtml(statusLabel)}</span></td>
+                <td>${escapeHtml(r.action || '')}</td>
+              </tr>
+            `;
+          }).join('') || '<tr><td colspan="7" style="color:var(--ink-3);">No S-NEW-3 MVE RFQs</td></tr>';
+          s3El.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>S-NEW-3 MVE Contract</th><th>Category</th><th>Fréchet Bounds</th><th>Combo Maker Edge</th><th>RFQ Gate</th><th>Gate Status</th><th>Action</th></tr></thead><tbody>${s3Rows}</tbody></table></div>`;
+        }
+        const s6El = document.getElementById('kp-al08-s6-body');
+        if (s6El) {
+          const s6Rows = (ls.s_new_6_range_parity || []).map(p6 => `
+            <tr>
+              <td class="num" style="font-weight:700;">${escapeHtml(p6.arb_type || '')}</td>
+              <td class="num">${escapeHtml(p6.underlying_key || '')} (${p6.cross_event ? 'Cross-Event' : 'Same-Event'})</td>
+              <td class="num">${escapeHtml(p6.range_ticker || '')}</td>
+              <td class="num">${escapeHtml(p6.gt_k1_ticker || '')} / ${escapeHtml(p6.gt_k2_ticker || '')}</td>
+              <td class="num" style="color:var(--gain-deep); font-weight:700;">+${Number(p6.net_edge_cents || 0).toFixed(2)}¢</td>
+            </tr>
+          `).join('') || '<tr><td colspan="5" style="color:var(--ink-3);">No S-NEW-6 parity arbs</td></tr>';
+          s6El.innerHTML = `<div class="tier-table-wrap"><table class="tier-table"><thead><tr><th>Arb Type</th><th>Underlying / Scope</th><th>Range Leg</th><th>Above-K1 / Above-K2 Legs</th><th>Net Edge</th></tr></thead><tbody>${s6Rows}</tbody></table></div>`;
+        }
+
         return snap;
       }
 
@@ -9070,10 +9218,12 @@ KXTSA-B3,25,27,200,3</textarea>
           const sW = document.getElementById('kp-strategies-wrap');
           const pW = document.getElementById('kp-parlays-wrap');
           const dW = document.getElementById('kp-directional-wrap');
+          const aW = document.getElementById('kp-al08-wrap');
           const pCtrls = document.getElementById('kp-parlay-controls');
           if (sW) sW.classList.toggle('mf-subview-hidden', v !== 'STRATEGIES');
           if (pW) pW.classList.toggle('mf-subview-hidden', v !== 'PARLAYS');
           if (dW) dW.classList.toggle('mf-subview-hidden', v !== 'DIRECTIONAL');
+          if (aW) aW.classList.toggle('mf-subview-hidden', v !== 'AL08_LIVE');
           if (pCtrls) pCtrls.classList.toggle('mf-subview-hidden', v !== 'PARLAYS');
         });
       });

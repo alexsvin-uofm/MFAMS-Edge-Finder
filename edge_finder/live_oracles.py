@@ -33,6 +33,8 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+import html as _html
+from html.parser import HTMLParser
 import json
 import math
 import re
@@ -41,6 +43,8 @@ from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, List, Optional, Sequ
 
 from .bus import UnifiedEventBus
 from .crypto_futures_equities import Btc15mExactKernelPricer
+from .kalshi_macro_sports_niches import GolfCutLineWavePricer
+from .kalshi_zero_fee_altdata import BillboardLuminateReconstructor
 from .models import TelemetryEvent, monotonic_epoch_ns
 from .niche_exploits import AsosRunningMaxWeatherEngine
 from .storage import ParquetTickRecorder
@@ -172,11 +176,46 @@ def _safe_finite_float(val: Any, default: Optional[float] = None) -> Optional[fl
         s = val.strip()
         if not s:
             return default
+        val = s
     try:
         out = float(val)
     except (TypeError, ValueError):
         return default
     return out if math.isfinite(out) else default
+
+
+def _require_finite_float(val: Any, name: str) -> float:
+    """Validates `val` is a finite non-bool float; raises `ValueError` otherwise."""
+    if val is None or isinstance(val, bool):
+        raise ValueError(f"{name} must be a finite number (got {val!r})")
+    parsed = _safe_finite_float(val)
+    if parsed is None:
+        raise ValueError(f"{name} must be finite (got {val!r})")
+    return parsed
+
+
+def _require_finite_int(val: Any, name: str) -> int:
+    """Validates `val` is a finite non-bool integer; raises `ValueError` otherwise."""
+    if val is None or isinstance(val, bool):
+        raise ValueError(f"{name} must be an integer (got {val!r})")
+    if isinstance(val, float):
+        if not math.isfinite(val):
+            raise ValueError(f"{name} must be finite (got {val!r})")
+        return int(val)
+    if isinstance(val, int):
+        return int(val)
+    s = str(val).strip().replace(",", "")
+    if not s or not re.fullmatch(r"[+-]?\d+", s):
+        raise ValueError(f"{name} must be an integer (got {val!r})")
+    return int(s)
+
+
+def _safe_finite_int(val: Any, default: Optional[int] = None) -> Optional[int]:
+    """Parses `val` as a non-bool integer; returns `default` on None/bool/malformed/NaN/Inf."""
+    try:
+        return _require_finite_int(val, "value")
+    except ValueError:
+        return default
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1433,7 +1472,1306 @@ class TranscriptAndNcaabNormalizer:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 5. ASYNC ORACLE POLLER & WEBSOCKET SUPERVISOR
+# 5. KEYLESS PUBLIC UPSTREAM PARSERS & NORMALIZERS (`OR-01`, `OR-02`, `OR-04`)
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+TSA_PASSENGER_VOLUMES_URL = "https://www.tsa.gov/travel/passenger-volumes"
+ROTTEN_TOMATOES_BASE_URL = "https://www.rottentomatoes.com/m/"
+XTRACKER_DEFAULT_URL_TEMPLATE = "https://xtracker.polymarket.com/api/users/{handle}"
+BARTTORVIK_TEAM_RESULTS_URL = "https://barttorvik.com/trank.php?json=1"
+FAA_TFR_LIST_URL = "https://tfr.faa.gov/tfrapi/exportTfrList"
+CAMERON_COUNTY_SPACEX_URL = "https://www.cameroncountytx.gov/spacex/"
+NHC_RECON_ARCHIVE_INDEX_URL = "https://www.nhc.noaa.gov/recon.php"
+EIA_V2_PETROLEUM_SUM_URL = "https://api.eia.gov/v2/petroleum/sum/sndw/data/"
+EIA_WPSR_WEEKLY_URL = "https://www.eia.gov/petroleum/supply/weekly/"
+AAA_GAS_PRICES_URL = "https://gasprices.aaa.com/"
+GASBUDDY_AVG_URL = "https://www.gasbuddy.com/home"
+MND_MORTGAGE_RATES_URL = "https://www.mortgagenewsdaily.com/mortgage-rates"
+FREDDIE_MAC_PMMS_URL = "https://www.freddiemac.com/pmms/docs/PMMS_history.csv"
+CDC_MEASLES_CASES_URL = "https://data.cdc.gov/resource/d22u-6m9f.json"
+ESPN_PGA_SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard"
+KWORB_CHARTS_URL = "https://kworb.net/charts/"
+
+
+class _HtmlTableExtractor(HTMLParser):
+    """Lightweight stdlib HTML table and text extractor immune to malformed markup."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.tables: List[List[List[str]]] = []
+        self.table_row_is_header: List[List[bool]] = []
+        self._in_table = False
+        self._in_row = False
+        self._in_cell = False
+        self._skip_depth = 0
+        self._cur_table: List[List[str]] = []
+        self._cur_table_hdr: List[bool] = []
+        self._cur_row: List[str] = []
+        self._cur_row_has_td = False
+        self._cur_row_has_th = False
+        self._cur_cell: List[str] = []
+
+    def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
+        t = tag.lower()
+        if t in ("script", "style"):
+            self._skip_depth += 1
+            return
+        if self._skip_depth > 0:
+            return
+        if t == "table":
+            self._in_table = True
+            self._cur_table = []
+            self._cur_table_hdr = []
+        elif t == "tr" and self._in_table:
+            self._in_row = True
+            self._cur_row = []
+            self._cur_row_has_td = False
+            self._cur_row_has_th = False
+        elif t in ("td", "th") and self._in_row:
+            self._in_cell = True
+            self._cur_cell = []
+            if t == "td":
+                self._cur_row_has_td = True
+            else:
+                self._cur_row_has_th = True
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in ("script", "style"):
+            self._skip_depth = max(0, self._skip_depth - 1)
+            return
+        if self._skip_depth > 0:
+            return
+        if t in ("td", "th") and self._in_cell:
+            cell_txt = " ".join("".join(self._cur_cell).split())
+            self._cur_row.append(cell_txt)
+            self._in_cell = False
+            self._cur_cell = []
+        elif t == "tr" and self._in_row:
+            if any(c for c in self._cur_row):
+                self._cur_table.append(self._cur_row)
+                self._cur_table_hdr.append(self._cur_row_has_th and not self._cur_row_has_td)
+            self._in_row = False
+            self._cur_row = []
+        elif t == "table" and self._in_table:
+            if self._cur_table:
+                self.tables.append(self._cur_table)
+                self.table_row_is_header.append(self._cur_table_hdr)
+            self._in_table = False
+            self._cur_table = []
+            self._cur_table_hdr = []
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth == 0 and self._in_cell:
+            self._cur_cell.append(data)
+
+
+def _strip_html_tags(raw_html: str) -> str:
+    txt = re.sub(r"<(script|style)\b[^>]*>[\s\S]*?</\1>", " ", str(raw_html), flags=re.IGNORECASE)
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    return " ".join(_html.unescape(txt).split())
+
+
+def _normalize_date_str(raw: str) -> Optional[str]:
+    s = str(raw or "").strip()
+    for fmt in ("%m/%d/%Y", "%m/%d/%y", "%Y-%m-%d", "%Y/%m/%d", "%B %d, %Y", "%b %d, %Y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_int_cell(raw: str) -> Optional[int]:
+    s = str(raw or "").strip().replace(",", "").replace(" ", "")
+    if not s or not re.fullmatch(r"[+-]?\d+", s):
+        return None
+    return int(s)
+
+
+def parse_tsa_passenger_html(html_text: str) -> List[Dict[str, Any]]:
+    """
+    Pure parser for `tsa.gov/travel/passenger-volumes` checkpoint passenger tables.
+    Returns rows sorted newest-first with `date`, `raw_date`, `passengers`, and optional
+    `prior_year_passengers`.
+    """
+    if not isinstance(html_text, str) or not html_text.strip():
+        return []
+    parser = _HtmlTableExtractor()
+    parser.feed(html_text)
+    parser.close()
+
+    rows_out: List[Dict[str, Any]] = []
+    for tbl in parser.tables:
+        for row in tbl:
+            if len(row) < 2:
+                continue
+            iso_date = _normalize_date_str(row[0])
+            if iso_date is None:
+                continue
+            current_passengers = _parse_int_cell(row[1])
+            if current_passengers is None or current_passengers <= 0:
+                continue
+            prior_raw = _parse_int_cell(row[2]) if len(row) >= 3 else None
+            prior_year_passengers = prior_raw if (prior_raw is not None and prior_raw > 0) else None
+            rows_out.append(
+                {
+                    "date": iso_date,
+                    "raw_date": row[0],
+                    "passengers": current_passengers,
+                    "prior_year_passengers": prior_year_passengers,
+                }
+            )
+    rows_out.sort(key=lambda r: r["date"], reverse=True)
+    return rows_out
+
+
+def parse_rotten_tomatoes_html(html_text: str) -> Dict[str, Any]:
+    """
+    Pure parser for Rotten Tomatoes movie pages (`rottentomatoes.com/m/<slug>`).
+    Extracts `tomatometer_pct`, `current_total`, `current_fresh`, and `movie_title`.
+    """
+    if not isinstance(html_text, str) or not html_text.strip():
+        raise ValueError("Empty Rotten Tomatoes HTML")
+
+    movie_title = ""
+    h1_m = re.search(r"<h1[^>]*>([\s\S]*?)</h1>", html_text, flags=re.IGNORECASE)
+    if h1_m:
+        movie_title = _strip_html_tags(h1_m.group(1))
+    if not movie_title:
+        og_m = re.search(
+            r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']',
+            html_text,
+            flags=re.IGNORECASE,
+        )
+        if og_m:
+            movie_title = _html.unescape(og_m.group(1)).strip()
+    if not movie_title:
+        title_m = re.search(r"<title[^>]*>([\s\S]*?)</title>", html_text, flags=re.IGNORECASE)
+        if title_m:
+            movie_title = _strip_html_tags(title_m.group(1))
+    movie_title = re.sub(r"\s*[\|\-]\s*Rotten Tomatoes\s*$", "", movie_title, flags=re.IGNORECASE).strip()
+
+    tomatometer_pct: Optional[int] = None
+    current_total: Optional[int] = None
+    current_fresh: Optional[int] = None
+
+    # 1. Inspect embedded JSON scripts (`score-details-json`, `ld+json`, `media-scorecard`)
+    for scr_m in re.finditer(
+        r"<script\b[^>]*>([\s\S]*?)</script>", html_text, flags=re.IGNORECASE
+    ):
+        body = scr_m.group(1).strip()
+        if not body or not (body.startswith("{") or body.startswith("[")):
+            continue
+        try:
+            data = json.loads(body)
+        except Exception:
+            continue
+
+        def _walk_rt_json(obj: Any) -> None:
+            nonlocal tomatometer_pct, current_total, current_fresh, movie_title
+            if isinstance(obj, list):
+                for el in obj:
+                    _walk_rt_json(el)
+                return
+            if not isinstance(obj, dict):
+                return
+            if not movie_title and isinstance(obj.get("name"), str) and obj.get("@type") == "Movie":
+                movie_title = obj["name"].strip()
+            if "aggregateRating" in obj and isinstance(obj["aggregateRating"], dict):
+                ag = obj["aggregateRating"]
+                rv = _safe_finite_float(ag.get("ratingValue"))
+                rc = _safe_finite_int(ag.get("reviewCount"))
+                if rv is not None and 0.0 <= rv <= 100.0 and tomatometer_pct is None:
+                    tomatometer_pct = int(round(rv))
+                if rc is not None and rc >= 0 and current_total is None:
+                    current_total = rc
+            for key in ("criticsScore", "tomatometer", "criticsAll", "scoreboard"):
+                sub = obj.get(key)
+                if isinstance(sub, dict):
+                    sc_raw = str(sub.get("score") or sub.get("scorePercent") or "").replace("%", "").strip()
+                    sc_val = _safe_finite_float(sc_raw)
+                    rc_val = _safe_finite_int(
+                        sub.get("reviewCount", sub.get("numberOfReviews", sub.get("totalCount")))
+                    )
+                    fr_val = _safe_finite_int(
+                        sub.get("likedCount", sub.get("freshCount", sub.get("fresh")))
+                    )
+                    rt_val = _safe_finite_int(
+                        sub.get("notLikedCount", sub.get("rottenCount", sub.get("rotten")))
+                    )
+                    if sc_val is not None and 0.0 <= sc_val <= 100.0 and tomatometer_pct is None:
+                        tomatometer_pct = int(round(sc_val))
+                    if rc_val is not None and rc_val >= 0 and current_total is None:
+                        current_total = rc_val
+                    if fr_val is not None and fr_val >= 0 and current_fresh is None:
+                        current_fresh = fr_val
+                    if current_total is None and fr_val is not None and rt_val is not None and rt_val >= 0:
+                        current_total = fr_val + rt_val
+            for v in obj.values():
+                if isinstance(v, (dict, list)):
+                    _walk_rt_json(v)
+
+        _walk_rt_json(data)
+
+    # 2. Web-component attributes & visible HTML text fallbacks
+    if tomatometer_pct is None:
+        sb_m = re.search(r'tomatometerscore=["\'](\d{1,3})["\']', html_text, flags=re.IGNORECASE)
+        if sb_m:
+            tomatometer_pct = int(sb_m.group(1))
+    if tomatometer_pct is None:
+        rt_sc_m = re.search(
+            r'slot=["\']criticsScore["\'][^>]*>\s*(\d{1,3})\s*%', html_text, flags=re.IGNORECASE
+        )
+        if rt_sc_m:
+            tomatometer_pct = int(rt_sc_m.group(1))
+    if current_total is None:
+        rev_m = re.search(
+            r'slot=["\']criticsReviews["\'][^>]*>[\s\S]*?(\d[\d,]*)\s+Reviews?',
+            html_text,
+            flags=re.IGNORECASE,
+        )
+        if rev_m:
+            current_total = _parse_int_cell(rev_m.group(1))
+
+    plain = _strip_html_tags(html_text)
+    if current_fresh is None:
+        fr_m = re.search(r"\bFresh\s*[:\-]?\s*(\d[\d,]*)\b", plain, flags=re.IGNORECASE)
+        if fr_m:
+            current_fresh = _parse_int_cell(fr_m.group(1))
+    rotten_cnt: Optional[int] = None
+    rot_m = re.search(r"\bRotten\s*[:\-]?\s*(\d[\d,]*)\b", plain, flags=re.IGNORECASE)
+    if rot_m:
+        rotten_cnt = _parse_int_cell(rot_m.group(1))
+
+    if current_total is None and current_fresh is not None and rotten_cnt is not None:
+        current_total = current_fresh + rotten_cnt
+    if current_total is None:
+        tot_m = re.search(r"\b(\d[\d,]*)\s+(?:Reviews|Critic\s+Reviews)\b", plain, flags=re.IGNORECASE)
+        if tot_m:
+            current_total = _parse_int_cell(tot_m.group(1))
+    if tomatometer_pct is None:
+        pct_m = re.search(r"\bTomatometer\D{0,25}(\d{1,3})\s*%", plain, flags=re.IGNORECASE)
+        if pct_m:
+            tomatometer_pct = int(pct_m.group(1))
+
+    if tomatometer_pct is None and (current_total is None or current_total <= 0 or current_fresh is None):
+        raise ValueError("Could not extract Rotten Tomatoes score or review counts from HTML")
+
+    if current_total is None:
+        current_total = 0
+    if current_fresh is None:
+        if current_total > 0 and tomatometer_pct is not None:
+            current_fresh = max(
+                0,
+                min(current_total, int(math.floor((tomatometer_pct / 100.0) * current_total + 0.5))),
+            )
+        else:
+            current_fresh = 0
+    if tomatometer_pct is None:
+        tomatometer_pct = int(math.floor((100.0 * current_fresh / max(1, current_total)) + 0.5 + 1e-12))
+
+    if not (0 <= tomatometer_pct <= 100) or current_total < 0 or current_fresh < 0 or current_fresh > current_total:
+        raise ValueError("Inconsistent Rotten Tomatoes counts/score")
+
+    return {
+        "movie_title": movie_title,
+        "tomatometer_pct": int(tomatometer_pct),
+        "current_total": int(current_total),
+        "current_fresh": int(current_fresh),
+    }
+
+
+def parse_xtracker_payload(payload: Any) -> Dict[str, Any]:
+    """
+    Pure parser for `xtracker.polymarket.com` public post-counter payloads.
+    Extracts `handle`, `current_count`, `window_hours_remaining`, and `observed_ts_ms`.
+    """
+    data = json.loads(payload) if isinstance(payload, str) else payload
+    if isinstance(data, list):
+        data = data[0] if data else None
+    if not isinstance(data, dict):
+        raise ValueError("XTracker payload must be a JSON object")
+
+    inner = data.get("data") if isinstance(data.get("data"), dict) else (
+        data.get("user") if isinstance(data.get("user"), dict) else data
+    )
+    if not isinstance(inner, dict):
+        raise ValueError("XTracker payload missing user object")
+
+    raw_handle = inner.get("handle") or inner.get("username") or inner.get("screen_name") or data.get("handle") or ""
+    if not isinstance(raw_handle, str) and not isinstance(inner.get("user"), str):
+        raw_handle = ""
+    elif not raw_handle and isinstance(inner.get("user"), str):
+        raw_handle = inner["user"]
+    handle = str(raw_handle).strip().lstrip("@")
+
+    count_raw = None
+    for k in ("current_count", "post_count", "postCount", "count", "totalPosts", "posts_count", "tweetCount", "tweets_count"):
+        if k in inner and inner[k] is not None:
+            count_raw = inner[k]
+            break
+    if count_raw is None:
+        raise ValueError("XTracker payload missing post count field")
+    current_count = _require_finite_int(count_raw, "current_count")
+    if current_count < 0:
+        raise ValueError("XTracker current_count must be >= 0")
+
+    hrs_raw = None
+    for k in ("window_hours_remaining", "hours_remaining", "hoursRemaining", "remaining_hours"):
+        if k in inner and inner[k] is not None:
+            hrs_raw = inner[k]
+            break
+    window_hours_remaining: Optional[float] = None
+    if hrs_raw is not None:
+        window_hours_remaining = _require_finite_float(hrs_raw, "window_hours_remaining")
+        if window_hours_remaining < 0.0:
+            raise ValueError("XTracker window_hours_remaining must be >= 0")
+
+    ts_raw = None
+    for k in ("observed_ts_ms", "updated_at", "updatedAt", "last_post_at", "lastPostAt", "timestamp", "ts_ms"):
+        if k in inner and inner[k] is not None:
+            ts_raw = inner[k]
+            break
+    obs_ts_ms: Optional[int] = _parse_oracle_ts_ms(ts_raw, fallback_ms=0) if ts_raw is not None else None
+    if obs_ts_ms == 0 and ts_raw is not None:
+        obs_ts_ms = None
+
+    return {
+        "handle": handle,
+        "current_count": current_count,
+        "window_hours_remaining": window_hours_remaining,
+        "observed_ts_ms": obs_ts_ms,
+    }
+
+
+def _norm_team_key(name: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", " ", str(name or "").lower()).strip()
+    return s
+
+
+def _extract_barttorvik_row_metrics(row: Any) -> Optional[Dict[str, Any]]:
+    if isinstance(row, dict):
+        tname = str(row.get("team") or row.get("team_name") or row.get("name") or "").strip()
+        if not tname:
+            return None
+        oe = _safe_finite_float(row.get("adjoe", row.get("adj_oe", row.get("adjO", row.get("oe")))))
+        de = _safe_finite_float(row.get("adjde", row.get("adj_de", row.get("adjD", row.get("de")))))
+        em = _safe_finite_float(row.get("adjem", row.get("adj_em", row.get("torvik_em"))))
+        if oe is None or de is None:
+            if em is None:
+                return None
+            oe = 105.0 + 0.5 * em
+            de = 105.0 - 0.5 * em
+        if em is None:
+            em = oe - de
+        barthag = _safe_finite_float(row.get("barthag"))
+        kenpom_em = _safe_finite_float(row.get("kenpom_em", row.get("team_a_kenpom_em")))
+        evan_em = _safe_finite_float(row.get("evanmiya_em", row.get("team_a_evanmiya_em")))
+        return {
+            "team": tname,
+            "adj_oe": oe,
+            "adj_de": de,
+            "adj_em": em,
+            "barthag": barthag,
+            "kenpom_em": kenpom_em,
+            "evanmiya_em": evan_em,
+        }
+    if isinstance(row, (list, tuple)) and len(row) >= 3:
+        # Format A: [rank, team, conf, rec, adjoe, oe_rk, adjde, de_rk, barthag, ...]
+        if isinstance(row[0], (int, float)) and not isinstance(row[0], bool) and isinstance(row[1], str) and len(row) >= 7:
+            tname = row[1].strip()
+            oe = _safe_finite_float(row[4])
+            de = _safe_finite_float(row[6])
+            barthag = _safe_finite_float(row[8]) if len(row) > 8 else None
+            if tname and oe is not None and de is not None:
+                return {
+                    "team": tname,
+                    "adj_oe": oe,
+                    "adj_de": de,
+                    "adj_em": oe - de,
+                    "barthag": barthag,
+                    "kenpom_em": None,
+                    "evanmiya_em": None,
+                }
+        # Format B: [team, adjoe, adjde, (optional barthag)]
+        if isinstance(row[0], str):
+            tname = row[0].strip()
+            oe = _safe_finite_float(row[1])
+            de = _safe_finite_float(row[2])
+            barthag = _safe_finite_float(row[3]) if len(row) > 3 else None
+            if tname and oe is not None and de is not None:
+                return {
+                    "team": tname,
+                    "adj_oe": oe,
+                    "adj_de": de,
+                    "adj_em": oe - de,
+                    "barthag": barthag,
+                    "kenpom_em": None,
+                    "evanmiya_em": None,
+                }
+    return None
+
+
+def parse_barttorvik_ratings_payload(payload: Any, team_a: str, team_b: str) -> Dict[str, Any]:
+    """
+    Pure parser for BartTorvik public NCAAB efficiency ratings (`trank.php?json=1` or
+    `team_results.json` list/dict formats). Matches `team_a` and `team_b`.
+    """
+    data = json.loads(payload) if isinstance(payload, str) else payload
+    rows: List[Any]
+    if isinstance(data, list):
+        rows = data
+    elif isinstance(data, dict):
+        if any(k in data and isinstance(data[k], list) for k in ("teams", "data", "results")):
+            rows = next(data[k] for k in ("teams", "data", "results") if isinstance(data.get(k), list))
+        else:
+            rows = [
+                dict(v, team=v.get("team", k)) if isinstance(v, dict) else [k] + list(v)
+                for k, v in data.items()
+                if isinstance(v, (dict, list, tuple))
+            ]
+    else:
+        raise ValueError("BartTorvik payload must be JSON list or object")
+
+    parsed_teams: List[Dict[str, Any]] = []
+    for r in rows:
+        m = _extract_barttorvik_row_metrics(r)
+        if m is not None:
+            parsed_teams.append(m)
+    if not parsed_teams:
+        raise ValueError("No valid team efficiency rows found in BartTorvik payload")
+
+    def _find_team(query: str) -> Dict[str, Any]:
+        qk = _norm_team_key(query)
+        if not qk:
+            raise ValueError("Team query cannot be empty")
+        for item in parsed_teams:
+            if _norm_team_key(item["team"]) == qk:
+                return item
+        matches = [item for item in parsed_teams if qk in _norm_team_key(item["team"])]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            return min(matches, key=lambda x: len(x["team"]))
+        raise ValueError(f"Team {query!r} not found in BartTorvik ratings payload")
+
+    ta = _find_team(team_a)
+    tb = _find_team(team_b)
+    ta_em = _require_finite_float(ta["adj_em"], "team_a_torvik_em")
+    tb_oe = _require_finite_float(tb["adj_oe"], "team_b_adj_oe")
+    tb_de = _require_finite_float(tb["adj_de"], "team_b_adj_de")
+
+    return {
+        "team_a": ta["team"],
+        "team_b": tb["team"],
+        "team_a_adj_oe": round(ta["adj_oe"], 4),
+        "team_a_adj_de": round(ta["adj_de"], 4),
+        "team_a_torvik_em": round(ta_em, 4),
+        "team_a_kenpom_em": round(ta["kenpom_em"] if ta["kenpom_em"] is not None else ta_em, 4),
+        "team_a_evanmiya_em": round(ta["evanmiya_em"] if ta["evanmiya_em"] is not None else ta_em, 4),
+        "team_a_barthag": ta["barthag"],
+        "team_b_adj_oe": round(tb_oe, 4),
+        "team_b_adj_de": round(tb_de, 4),
+        "team_b_torvik_em": round(tb["adj_em"], 4),
+        "team_b_barthag": tb["barthag"],
+    }
+
+
+def parse_faa_tfr_list(payload: Any) -> List[Dict[str, Any]]:
+    """
+    Pure parser for `tfr.faa.gov/tfrapi/exportTfrList` (JSON list or wrapped dict).
+    Flags `91.143` Space Operations / SpaceX / Boca Chica TFRs.
+    """
+    if payload is None:
+        return []
+    try:
+        data = json.loads(payload) if isinstance(payload, str) else payload
+    except Exception:
+        return []
+    if isinstance(data, dict):
+        items = None
+        for k in ("tfrs", "data", "items", "features", "list"):
+            if isinstance(data.get(k), list):
+                items = data[k]
+                break
+        if items is None:
+            return []
+    elif isinstance(data, list):
+        items = data
+    else:
+        return []
+
+    out: List[Dict[str, Any]] = []
+    for raw in items:
+        if not isinstance(raw, dict):
+            continue
+        props = raw.get("properties") if isinstance(raw.get("properties"), dict) else raw
+        notam_id = str(props.get("notam_id") or props.get("notamId") or props.get("id") or "").strip()
+        tfr_type = str(props.get("type") or props.get("tfr_type") or props.get("cfr") or "").strip()
+        state = str(props.get("state") or props.get("st") or "").strip().upper()
+        facility = str(props.get("facility") or props.get("artcc") or "").strip().upper()
+        desc = str(props.get("description") or props.get("desc") or props.get("text") or props.get("title") or "").strip()
+        eff_date = str(props.get("mod_date") or props.get("effective_date") or props.get("created") or "").strip()
+        blob = f"{notam_id} {tfr_type} {desc}".upper()
+        is_91_143 = bool(
+            "91.143" in blob
+            or "SPACE OPERATION" in blob
+            or "SPACE FLIGHT" in blob
+            or "ROCKET" in blob
+            or "SPACEX" in blob
+            or "STARSHIP" in blob
+        )
+        is_boca = bool("BOCA CHICA" in blob or "STARBASE" in blob or "BROWNSVILLE" in blob or "SPACEX" in blob)
+        if not (notam_id or desc or tfr_type):
+            continue
+        out.append(
+            {
+                "notam_id": notam_id,
+                "tfr_type": tfr_type,
+                "state": state,
+                "facility": facility,
+                "description": desc,
+                "effective_date": eff_date,
+                "is_91_143_space_ops": is_91_143,
+                "is_boca_chica": is_boca,
+            }
+        )
+    return out
+
+
+def parse_cameron_county_closures_html(html_text: str) -> Dict[str, Any]:
+    """
+    Pure parser for `cameroncountytx.gov/spacex/` Hwy 4 / Boca Chica Beach closure notices.
+    """
+    if not isinstance(html_text, str) or not html_text.strip():
+        return {
+            "closure_posted": False,
+            "cameron_county_closure_posted": False,
+            "closures_count": 0,
+            "active_closures": [],
+        }
+
+    parser = _HtmlTableExtractor()
+    parser.feed(html_text)
+    parser.close()
+
+    neg_re = re.compile(
+        r"\b(?:no\s+(?:upcoming\s+|scheduled\s+|active\s+)?(?:road\s+)?closures?|canceled|cancelled|lifted|reopened|none\s+scheduled)\b",
+        flags=re.IGNORECASE,
+    )
+    pos_re = re.compile(
+        r"\b(?:road\s+closure|beach\s+closure|highway\s*4|sh\s*4|boca\s*chica|order\s+closing|scheduled\s+closure|primary\s+date)\b",
+        flags=re.IGNORECASE,
+    )
+
+    active_closures: List[Dict[str, Any]] = []
+    for tbl_idx, tbl in enumerate(parser.tables):
+        hdr_flags = parser.table_row_is_header[tbl_idx] if tbl_idx < len(parser.table_row_is_header) else []
+        for r_idx, row in enumerate(tbl):
+            if r_idx < len(hdr_flags) and hdr_flags[r_idx]:
+                continue
+            joined = " | ".join(row)
+            if not joined.strip():
+                continue
+            if neg_re.search(joined):
+                continue
+            if pos_re.search(joined) or any(_normalize_date_str(c) for c in row):
+                if re.search(r"\b(?:closed|closure|active|scheduled|primary|alternate)\b", joined, flags=re.IGNORECASE):
+                    active_closures.append({"raw": joined})
+
+    if not active_closures:
+        plain = _strip_html_tags(html_text)
+        for seg in re.split(r"(?<=[.!?])\s+|\n+", plain):
+            s = seg.strip()
+            if not s or neg_re.search(s):
+                continue
+            if pos_re.search(s) and re.search(
+                r"\b(?:closure|closed|active|scheduled|notice|order\s+closing)\b", s, flags=re.IGNORECASE
+            ):
+                active_closures.append({"raw": s[:240]})
+
+    posted = len(active_closures) > 0
+    return {
+        "closure_posted": posted,
+        "cameron_county_closure_posted": posted,
+        "closures_count": len(active_closures),
+        "active_closures": active_closures,
+    }
+
+
+def parse_nhc_recon_vdm(text: str) -> Dict[str, Any]:
+    """
+    Pure parser for WMO `URNT12` / `URPN12` NOAA/NHC Vortex Data Messages (`VDM`).
+    """
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Empty NHC VDM text")
+    raw = text.strip()
+    if not re.search(r"\b(?:URNT12|URPN12|VORTEX DATA MESSAGE)\b", raw, flags=re.IGNORECASE):
+        raise ValueError("Text is not a valid URNT12/URPN12 Vortex Data Message")
+
+    storm_m = re.search(r"\b((?:AL|EP|CP)\d{6})\b", raw, flags=re.IGNORECASE)
+    storm_id = storm_m.group(1).upper() if storm_m else ""
+
+    fl_mb = 700
+    c_m = re.search(r"(?:^|\n)\s*C\.\s*(\d{3,4})\s*MB\b", raw, flags=re.IGNORECASE)
+    if c_m:
+        fl_mb = int(c_m.group(1))
+
+    est_sfc_kt: Optional[float] = None
+    d_m = re.search(r"(?:^|\n)\s*D\.\s*(\d{1,3})\s*KT\b", raw, flags=re.IGNORECASE)
+    if d_m:
+        est_sfc_kt = float(int(d_m.group(1)))
+
+    fl_winds: List[float] = []
+    f_m = re.search(r"(?:^|\n)\s*F\.\s*\d{1,3}\s*DEG\s+(\d{1,3})\s*KT\b", raw, flags=re.IGNORECASE)
+    if f_m:
+        fl_winds.append(float(int(f_m.group(1))))
+    for m_fl in re.finditer(
+        r"\bMAX\s+(?:OUTBOUND\s+AND\s+MAX\s+INBOUND\s+|INBOUND\s+|OUTBOUND\s+)?FL\s+WIND\s+(\d{1,3})\s*KT\b",
+        raw,
+        flags=re.IGNORECASE,
+    ):
+        fl_winds.append(float(int(m_fl.group(1))))
+
+    sfmr_winds: List[float] = []
+    for m_sf in re.finditer(r"\bSFMR(?:\s+(?:PEAK|MAX|SURFACE|SFC|WIND))*\s*[:=]?\s*(\d{1,3})\s*KT\b", raw, flags=re.IGNORECASE):
+        sfmr_winds.append(float(int(m_sf.group(1))))
+
+    pressure_mb: Optional[float] = None
+    h_m = re.search(r"(?:^|\n)\s*H\.\s*(?:EXTR(?:AP)?\s+)?(\d{3,4})\s*(?:MB|HPA)\b", raw, flags=re.IGNORECASE)
+    if h_m:
+        pressure_mb = float(int(h_m.group(1)))
+
+    peak_fl_wind_kt = max(fl_winds) if fl_winds else None
+    sfmr_surface_wind_kt = max(sfmr_winds) if sfmr_winds else est_sfc_kt
+    if sfmr_surface_wind_kt is None and peak_fl_wind_kt is not None:
+        rho = 0.90 if fl_mb <= 700 else (0.80 if fl_mb <= 850 else 0.75)
+        sfmr_surface_wind_kt = round(rho * peak_fl_wind_kt, 2)
+    if peak_fl_wind_kt is None and sfmr_surface_wind_kt is not None:
+        rho = 0.90 if fl_mb <= 700 else (0.80 if fl_mb <= 850 else 0.75)
+        peak_fl_wind_kt = round(sfmr_surface_wind_kt / rho, 2)
+
+    if peak_fl_wind_kt is None and pressure_mb is None:
+        raise ValueError("VDM missing wind and pressure measurements")
+
+    return {
+        "packet_type": "VDM",
+        "storm_id": storm_id,
+        "flight_level_mb": fl_mb,
+        "peak_fl_wind_kt": float(peak_fl_wind_kt or 0.0),
+        "sfmr_surface_wind_kt": float(sfmr_surface_wind_kt or 0.0),
+        "intensity_kt": float(sfmr_surface_wind_kt or 0.0),
+        "pressure_mb": float(pressure_mb) if pressure_mb is not None else 1010.0,
+    }
+
+
+def _parse_hdob_slot(tok: str) -> Optional[int]:
+    s = str(tok or "").strip()
+    if not s or "/" in s or not re.fullmatch(r"\d+", s):
+        return None
+    return int(s)
+
+
+def parse_nhc_hdob_packet(text: str) -> Dict[str, Any]:
+    """
+    Pure parser for 20-line NOAA/NHC `HDOB` (`URNT15` / `URPN15`) telemetry packets.
+    Safely ignores `///` missing slots without crashing or coercing to zero.
+    """
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Empty NHC HDOB packet")
+
+    fl_pressures: List[int] = []
+    slp_vals: List[float] = []
+    fl_winds: List[float] = []
+    sfmr_winds: List[float] = []
+    valid_lines = 0
+    missing_sfmr = 0
+
+    line_re = re.compile(
+        r"^\s*(\d{6})\s+(\d{4}[NS])\s+(\d{5}[EW])\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?"
+    )
+    for raw_line in text.splitlines():
+        m = line_re.match(raw_line)
+        if not m:
+            continue
+        valid_lines += 1
+        p_stat = _parse_hdob_slot(m.group(4))
+        if p_stat is not None and 2000 <= p_stat <= 10500:
+            fl_pressures.append(int(round(p_stat / 10.0)))
+        elif p_stat is not None and 200 <= p_stat <= 1050:
+            fl_pressures.append(p_stat)
+
+        slp_raw = _parse_hdob_slot(m.group(6))
+        if slp_raw is not None:
+            slp_mb = slp_raw / 10.0 if slp_raw >= 8000 else float(slp_raw)
+            if 850.0 <= slp_mb <= 1050.0:
+                slp_vals.append(slp_mb)
+
+        wwwsss = str(m.group(9) or "").strip()
+        if len(wwwsss) == 6 and "/" not in wwwsss and wwwsss.isdigit():
+            spd = int(wwwsss[3:])
+            if 0 <= spd <= 250:
+                fl_winds.append(float(spd))
+
+        peak_10s = _parse_hdob_slot(m.group(10))
+        if peak_10s is not None and 0 <= peak_10s <= 250:
+            fl_winds.append(float(peak_10s))
+
+        sfmr_slot = _parse_hdob_slot(m.group(11))
+        if sfmr_slot is None:
+            missing_sfmr += 1
+        elif 0 <= sfmr_slot <= 250:
+            sfmr_winds.append(float(sfmr_slot))
+
+    if valid_lines == 0:
+        raise ValueError("No valid HDOB observation lines found")
+
+    fl_mb = sorted(fl_pressures)[len(fl_pressures) // 2] if fl_pressures else 700
+    peak_fl_wind_kt = max(fl_winds) if fl_winds else 0.0
+    if sfmr_winds:
+        sfmr_surface_wind_kt = max(sfmr_winds)
+    else:
+        rho = 0.90 if fl_mb <= 700 else (0.80 if fl_mb <= 850 else 0.75)
+        sfmr_surface_wind_kt = round(rho * peak_fl_wind_kt, 2)
+
+    return {
+        "packet_type": "HDOB",
+        "flight_level_mb": int(fl_mb),
+        "peak_fl_wind_kt": float(peak_fl_wind_kt),
+        "sfmr_surface_wind_kt": float(sfmr_surface_wind_kt),
+        "intensity_kt": float(sfmr_surface_wind_kt),
+        "pressure_mb": round(min(slp_vals), 2) if slp_vals else 1010.0,
+        "valid_lines_count": valid_lines,
+        "missing_sfmr_count": missing_sfmr,
+    }
+
+
+def _normalize_eia_mbbl(val: float, units: str = "") -> float:
+    u = str(units or "").lower()
+    if "thousand" in u or "kbbl" in u or ("mbbl" in u and val > 5_000.0) or val > 10_000.0:
+        return val / 1_000.0
+    return val
+
+
+def parse_eia_crude_v2_payload(payload: Any) -> Dict[str, Any]:
+    """
+    Pure parser for `api.eia.gov/v2/petroleum/sum/sndw/data/` JSON responses.
+    Normalizes thousand-barrel (`KBBL`/`MBBL`) series into million barrels (`mbbl`).
+    """
+    data = json.loads(payload) if isinstance(payload, str) else payload
+    if isinstance(data, dict):
+        resp = data.get("response") if isinstance(data.get("response"), dict) else data
+        rows = resp.get("data") if isinstance(resp, dict) else None
+    elif isinstance(data, list):
+        rows = data
+    else:
+        rows = None
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("EIA v2 payload missing data rows")
+
+    parsed_rows: List[Tuple[str, float]] = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        val = _safe_finite_float(r.get("value"))
+        if val is None or val <= 0.0:
+            continue
+        period = str(r.get("period") or "")
+        units = str(r.get("units") or r.get("unit") or "")
+        parsed_rows.append((period, _normalize_eia_mbbl(val, units)))
+
+    if not parsed_rows:
+        raise ValueError("EIA v2 payload contained no valid finite stock values")
+
+    if all(p for p, _ in parsed_rows):
+        parsed_rows.sort(key=lambda x: x[0], reverse=True)
+
+    latest_period, latest_mbbl = parsed_rows[0]
+    prev_mbbl = parsed_rows[1][1] if len(parsed_rows) >= 2 else latest_mbbl
+    weekly_chg = latest_mbbl - prev_mbbl if len(parsed_rows) >= 2 else 0.0
+
+    return {
+        "period": latest_period,
+        "prior_eia_stocks_mbbl": round(latest_mbbl, 3),
+        "previous_eia_stocks_mbbl": round(prev_mbbl, 3),
+        "weekly_change_mbbl": round(weekly_chg, 3),
+    }
+
+
+def parse_eia_wpsr_text(raw_text: str) -> Dict[str, Any]:
+    """
+    Pure parser for keyless `eia.gov/petroleum/supply/weekly/` WPSR narrative/CSV/HTML summaries.
+    """
+    if not isinstance(raw_text, str) or not raw_text.strip():
+        raise ValueError("Empty EIA WPSR text")
+    plain = _strip_html_tags(raw_text) if "<" in raw_text else raw_text.strip()
+
+    stocks_mbbl: Optional[float] = None
+    m_st = re.search(
+        r"(?:At|stood\s+at|inventories(?:\s+\([^)]+\))?\s+(?:are|were|stood\s+at)?)\s*(\d{2,3}(?:\.\d+)?)\s*million\s*barrels",
+        plain,
+        flags=re.IGNORECASE,
+    )
+    if m_st:
+        stocks_mbbl = _safe_finite_float(m_st.group(1))
+    if stocks_mbbl is None:
+        m_st2 = re.search(
+            r"crude\s+oil\s+(?:inventories|stocks)[^0-9]{0,60}(\d{2,6}(?:,\d{3})*(?:\.\d+)?)",
+            plain,
+            flags=re.IGNORECASE,
+        )
+        if m_st2:
+            raw_num = _safe_finite_float(m_st2.group(1).replace(",", ""))
+            if raw_num is not None:
+                stocks_mbbl = _normalize_eia_mbbl(raw_num)
+
+    weekly_chg = 0.0
+    m_chg = re.search(
+        r"(increased|decreased|rose|fell|up|down)\s+by\s+(\d+(?:\.\d+)?)\s*million\s*barrels",
+        plain,
+        flags=re.IGNORECASE,
+    )
+    if m_chg:
+        mag = _safe_finite_float(m_chg.group(2), 0.0) or 0.0
+        sign = -1.0 if m_chg.group(1).lower() in ("decreased", "fell", "down") else 1.0
+        weekly_chg = sign * mag
+
+    period = ""
+    for line in raw_text.splitlines():
+        parts = [c.strip() for c in line.split(",")]
+        if len(parts) >= 2:
+            iso = _normalize_date_str(parts[0])
+            num = _safe_finite_float(parts[1])
+            if iso and num is not None and num > 0.0:
+                period = iso
+                if stocks_mbbl is None:
+                    stocks_mbbl = _normalize_eia_mbbl(num)
+                break
+
+    if stocks_mbbl is None or not math.isfinite(stocks_mbbl) or stocks_mbbl <= 0.0:
+        raise ValueError("Could not extract EIA commercial crude stocks from WPSR text")
+
+    return {
+        "period": period,
+        "prior_eia_stocks_mbbl": round(stocks_mbbl, 3),
+        "weekly_change_mbbl": round(weekly_chg, 3),
+    }
+
+
+def parse_aaa_gas_html(html_text: str) -> Dict[str, Any]:
+    """
+    Pure parser for `gasprices.aaa.com/` national regular retail gas average (USD/gal).
+    """
+    if not isinstance(html_text, str) or not html_text.strip():
+        raise ValueError("Empty AAA gas prices HTML")
+
+    price: Optional[float] = None
+    # Check AAA price badge or table
+    for pat in (
+        r'class=["\'][^"\']*numb[^"\']*["\'][^>]*>\s*\$?\s*(\d\.\d{2,3})',
+        r"(?:Today['\u2019]?s\s+AAA\s+National\s+Average|Current\s+Avg\.?|Regular)[^$]{0,80}\$\s*(\d\.\d{2,3})",
+    ):
+        m = re.search(pat, html_text, flags=re.IGNORECASE)
+        if m:
+            cand = _safe_finite_float(m.group(1))
+            if cand is not None and 0.50 <= cand <= 15.0:
+                price = cand
+                break
+
+    if price is None:
+        plain = _strip_html_tags(html_text)
+        m2 = re.search(r"(?:National\s+Average|Regular)[^$]{0,60}\$\s*(\d\.\d{2,3})", plain, flags=re.IGNORECASE)
+        if m2:
+            cand = _safe_finite_float(m2.group(1))
+            if cand is not None and 0.50 <= cand <= 15.0:
+                price = cand
+
+    if price is None:
+        raise ValueError("Could not extract AAA national regular gas average from HTML")
+
+    return {"today_aaa_usd": round(price, 4), "channel": "AAA_GAS_PRICES"}
+
+
+def parse_gasbuddy_payload(raw_text_or_json: Any) -> Dict[str, Any]:
+    """
+    Pure parser for GasBuddy retail national average JSON or HTML (`gasbuddy.com/home`).
+    """
+    if isinstance(raw_text_or_json, dict):
+        data: Any = raw_text_or_json
+    elif isinstance(raw_text_or_json, str):
+        s = raw_text_or_json.strip()
+        if not s:
+            raise ValueError("Empty GasBuddy payload")
+        if s.startswith("{") or s.startswith("["):
+            data = json.loads(s)
+        else:
+            data = s
+    else:
+        raise ValueError("Unsupported GasBuddy payload type")
+
+    price: Optional[float] = None
+    if isinstance(data, dict):
+        inner = data.get("data") if isinstance(data.get("data"), dict) else data
+        for k in ("gasbuddy_2200_et_usd", "nationalAverage", "national_average", "averagePrice", "average", "regular", "price"):
+            if k in inner and inner[k] is not None:
+                cand = _require_finite_float(inner[k], k)
+                if 0.50 <= cand <= 15.0:
+                    price = cand
+                    break
+    elif isinstance(data, str):
+        plain = _strip_html_tags(data) if "<" in data else data
+        m = re.search(
+            r"(?:U\.?S\.?\s*Average|National\s+Average|GasBuddy\s+Average)[^$]{0,80}\$\s*(\d\.\d{2,3})",
+            plain,
+            flags=re.IGNORECASE,
+        )
+        if m:
+            cand = _safe_finite_float(m.group(1))
+            if cand is not None and 0.50 <= cand <= 15.0:
+                price = cand
+
+    if price is None:
+        raise ValueError("Could not extract GasBuddy national average price")
+
+    return {"gasbuddy_2200_et_usd": round(price, 4), "channel": "GASBUDDY"}
+
+
+def parse_mnd_or_pmms_rates(raw_text: str) -> Dict[str, Any]:
+    """
+    Pure parser for Mortgage News Daily (`MND`) HTML/JSON or Freddie Mac `PMMS` CSV.
+    """
+    if not isinstance(raw_text, str) or not raw_text.strip():
+        raise ValueError("Empty MND/PMMS payload")
+    s = raw_text.strip()
+
+    if s.startswith("{"):
+        obj = json.loads(s)
+        if not isinstance(obj, dict):
+            raise ValueError("MND JSON must be an object")
+        rate = None
+        for k in ("mnd_wednesday_rate_pct", "rate_30yr", "rate30", "pmms30", "rate"):
+            if k in obj and obj[k] is not None:
+                rate = _require_finite_float(obj[k], k)
+                break
+        if rate is None or not (0.5 <= rate <= 25.0):
+            raise ValueError("MND JSON missing valid 30Y mortgage rate")
+        locks_raw = obj.get("obmmi_thu_to_tue_rates_pct") or obj.get("thu_to_tue_rates")
+        if isinstance(locks_raw, list) and locks_raw:
+            locks = [_require_finite_float(x, "obmmi_rate") for x in locks_raw]
+        else:
+            locks = [rate, rate, rate, rate]
+        tue = (
+            _require_finite_float(obj["obmmi_tuesday_rate_pct"], "obmmi_tuesday_rate_pct")
+            if obj.get("obmmi_tuesday_rate_pct") is not None
+            else locks[-1]
+        )
+        return {
+            "mnd_wednesday_rate_pct": round(rate, 4),
+            "obmmi_thu_to_tue_rates_pct": locks,
+            "obmmi_tuesday_rate_pct": round(tue, 4),
+        }
+
+    # CSV path (e.g. Freddie Mac PMMS_history.csv: date,pmms30,...)
+    csv_rates: List[float] = []
+    for line in s.splitlines():
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) >= 2 and _normalize_date_str(parts[0]) is not None:
+            r = _safe_finite_float(parts[1])
+            if r is not None and 0.5 <= r <= 25.0:
+                csv_rates.append(r)
+    if csv_rates:
+        latest = csv_rates[-1]
+        tail = csv_rates[-4:] if len(csv_rates) >= 4 else [latest] * 4
+        return {
+            "mnd_wednesday_rate_pct": round(latest, 4),
+            "obmmi_thu_to_tue_rates_pct": tail,
+            "obmmi_tuesday_rate_pct": round(tail[-1], 4),
+        }
+
+    # HTML path (Mortgage News Daily)
+    plain = _strip_html_tags(s) if "<" in s else s
+    m = re.search(
+        r"(?:30\s*Yr\.?\s*Fixed|30-Year\s*Fixed|PMMS\s*30)[^0-9]{0,50}(\d{1,2}\.\d{2,3})\s*%?",
+        plain,
+        flags=re.IGNORECASE,
+    )
+    if m:
+        rate = _safe_finite_float(m.group(1))
+        if rate is not None and 0.5 <= rate <= 25.0:
+            return {
+                "mnd_wednesday_rate_pct": round(rate, 4),
+                "obmmi_thu_to_tue_rates_pct": [rate, rate, rate, rate],
+                "obmmi_tuesday_rate_pct": round(rate, 4),
+            }
+
+    raise ValueError("Could not extract 30-year mortgage rate from MND/PMMS text")
+
+
+def parse_cdc_measles_socrata_or_html(payload: Any) -> Dict[str, Any]:
+    """
+    Pure parser for CDC Socrata measles JSON or state health dashboard HTML tables.
+    Supports negative revisions in `state_incremental_deltas`.
+    """
+    if payload is None or isinstance(payload, bool):
+        raise ValueError("Invalid CDC measles payload")
+
+    data = payload
+    if isinstance(payload, str):
+        s = payload.strip()
+        if not s:
+            raise ValueError("Empty CDC measles payload")
+        if s.startswith("[") or s.startswith("{"):
+            data = json.loads(s)
+        elif "<" not in s:
+            raise ValueError("Unparseable CDC measles text")
+
+    deltas: Dict[str, int] = {}
+    prior_nat: Optional[int] = None
+
+    if isinstance(data, dict):
+        if "prior_cdc_national_cases" in data and data["prior_cdc_national_cases"] is not None:
+            prior_nat = _require_finite_int(data["prior_cdc_national_cases"], "prior_cdc_national_cases")
+        if isinstance(data.get("state_incremental_deltas"), dict):
+            for st, dv in data["state_incremental_deltas"].items():
+                deltas[str(st).strip().upper()] = _require_finite_int(dv, f"delta[{st}]")
+        rows = data.get("data") or data.get("states") or data.get("rows")
+        if isinstance(rows, list):
+            data = rows
+        elif not deltas and prior_nat is None:
+            raise ValueError("CDC measles JSON object missing state rows or deltas")
+
+    if isinstance(data, list):
+        for row in data:
+            if not isinstance(row, dict):
+                continue
+            st = str(row.get("state") or row.get("jurisdiction") or row.get("reporting_area") or "").strip().upper()
+            if not st:
+                continue
+            cnt_raw = None
+            for k in ("delta", "incremental_cases", "cases", "case_count", "count"):
+                if k in row and row[k] is not None:
+                    cnt_raw = row[k]
+                    break
+            if cnt_raw is None:
+                continue
+            deltas[st] = deltas.get(st, 0) + _require_finite_int(cnt_raw, f"cases[{st}]")
+    elif isinstance(data, str):
+        parser = _HtmlTableExtractor()
+        parser.feed(data)
+        parser.close()
+        for tbl in parser.tables:
+            for row in tbl:
+                if len(row) < 2:
+                    continue
+                st = row[0].strip().upper()
+                if not st or st in ("STATE", "JURISDICTION", "AREA", "TOTAL"):
+                    if st == "TOTAL" and prior_nat is None:
+                        tot = _parse_int_cell(row[1])
+                        if tot is not None:
+                            prior_nat = tot
+                    continue
+                iv = _parse_int_cell(row[1])
+                if iv is not None:
+                    deltas[st] = deltas.get(st, 0) + iv
+        if prior_nat is None:
+            plain = _strip_html_tags(data)
+            m_tot = re.search(r"Total\s+cases\s*[:\-]?\s*(\d[\d,]*)", plain, flags=re.IGNORECASE)
+            if m_tot:
+                prior_nat = _parse_int_cell(m_tot.group(1))
+        if not deltas and prior_nat is None:
+            raise ValueError("Could not extract state measles deltas or totals from HTML")
+
+    return {
+        "state_incremental_deltas": deltas,
+        "prior_cdc_national_cases": prior_nat,
+        "total_delta_cases": sum(deltas.values()),
+        "records_count": len(deltas),
+    }
+
+
+def _parse_golf_score_to_par(raw: Any) -> Optional[float]:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        return float(raw) if math.isfinite(float(raw)) else None
+    s = str(raw).strip().upper()
+    if not s or s in ("WD", "DQ", "CUT", "MDF", "--", "-"):
+        return None
+    if s in ("E", "EVEN"):
+        return 0.0
+    return _safe_finite_float(s)
+
+
+def parse_espn_pga_scoreboard_payload(payload: Any) -> Dict[str, Any]:
+    """
+    Pure parser for ESPN PGA scoreboard JSON (`site.api.espn.com/.../golf/pga/scoreboard`).
+    Extracts player scores to par, holes remaining to 36, and projected cut line.
+    """
+    data = json.loads(payload) if isinstance(payload, str) else payload
+    if not isinstance(data, dict):
+        raise ValueError("ESPN PGA payload must be a JSON object")
+    events = data.get("events")
+    if not isinstance(events, list) or not events:
+        raise ValueError("ESPN PGA payload missing events")
+
+    ev = events[0] if isinstance(events[0], dict) else {}
+    tourn_name = str(ev.get("name") or ev.get("shortName") or "").strip()
+    comps = ev.get("competitions") if isinstance(ev.get("competitions"), list) else []
+    comp = comps[0] if comps and isinstance(comps[0], dict) else {}
+    competitors = comp.get("competitors") if isinstance(comp.get("competitors"), list) else []
+
+    players: List[Dict[str, Any]] = []
+    for c in competitors:
+        if not isinstance(c, dict):
+            continue
+        ath = c.get("athlete") if isinstance(c.get("athlete"), dict) else {}
+        pname = str(ath.get("displayName") or ath.get("fullName") or c.get("name") or "").strip()
+        if not pname:
+            continue
+        score_to_par = _parse_golf_score_to_par(c.get("score"))
+        if score_to_par is None:
+            continue
+        status = c.get("status") if isinstance(c.get("status"), dict) else {}
+        thru_raw = _safe_finite_int(status.get("thru"), 0)
+        period_raw = _safe_finite_int(status.get("period"), 1)
+        # Round 1 & 2 sum to 36 holes
+        holes_done_36 = 36 if (period_raw or 1) > 2 else min(
+            36,
+            max(0, ((period_raw or 1) - 1) * 18 + (thru_raw or 0)),
+        )
+        if "holes_remaining_to_36" in c and c["holes_remaining_to_36"] is not None:
+            holes_rem = max(0, min(36, _require_finite_int(c["holes_remaining_to_36"], "holes_remaining_to_36")))
+        else:
+            holes_rem = max(0, 36 - holes_done_36)
+        rank_val = _safe_finite_int(c.get("order"))
+        if rank_val is None:
+            pos = status.get("position") if isinstance(status.get("position"), dict) else {}
+            pos_str = str(pos.get("displayName") or "").lstrip("T")
+            rank_val = _safe_finite_int(pos_str)
+        players.append(
+            {
+                "player_name": pname,
+                "current_score_to_par": float(score_to_par),
+                "holes_remaining_to_36": int(holes_rem),
+                "rank": rank_val if rank_val is not None else len(players) + 1,
+                "gusty_wave": bool(c.get("gusty_wave", False)),
+            }
+        )
+
+    if not players:
+        raise ValueError("ESPN PGA payload contained no valid player scores")
+
+    players_sorted = sorted(players, key=lambda p: p["current_score_to_par"])
+    explicit_cut = _safe_finite_float(comp.get("cutLine", ev.get("cutLine")))
+    if explicit_cut is not None:
+        proj_cut = explicit_cut
+    else:
+        cut_idx = min(len(players_sorted) - 1, 64)
+        proj_cut = players_sorted[cut_idx]["current_score_to_par"]
+
+    gusty_players = [p for p in players_sorted if p["gusty_wave"]]
+    gusty_frac = len(gusty_players) / len(players_sorted) if gusty_players else 0.50
+    gusty_holes_avg = (
+        sum(min(18, p["holes_remaining_to_36"]) for p in gusty_players) / len(gusty_players)
+        if gusty_players
+        else 12.0
+    )
+
+    return {
+        "tournament_name": tourn_name,
+        "projected_cut_to_par": float(proj_cut),
+        "gusty_wave_field_fraction": round(gusty_frac, 4),
+        "gusty_wave_holes_left_avg": round(gusty_holes_avg, 2),
+        "players": players_sorted,
+    }
+
+
+def parse_kworb_charts_html(html_text: str) -> List[Dict[str, Any]]:
+    """
+    Pure parser for `kworb.net/charts/` Billboard/Spotify chart tables.
+    """
+    if not isinstance(html_text, str) or not html_text.strip():
+        return []
+    parser = _HtmlTableExtractor()
+    parser.feed(html_text)
+    parser.close()
+
+    rows_out: List[Dict[str, Any]] = []
+    for tbl in parser.tables:
+        if len(tbl) < 2:
+            continue
+        header = [c.lower() for c in tbl[0]]
+        for row in tbl[1:]:
+            if len(row) < 2:
+                continue
+            rank = _parse_int_cell(row[0].lstrip("#="))
+            if rank is None or rank <= 0:
+                continue
+            title_cell = row[1].strip()
+            if not title_cell:
+                continue
+            if " - " in title_cell:
+                artist, title = [p.strip() for p in title_cell.split(" - ", 1)]
+            else:
+                artist, title = "", title_cell
+
+            nums: List[float] = []
+            for cell in row[2:]:
+                f = _safe_finite_float(cell.replace(",", "").replace("%", ""))
+                if f is not None and f >= 0.0:
+                    nums.append(f)
+
+            # Support rich explicit header columns or default [streams/points, radio_m, sales]
+            col_map = {h: idx for idx, h in enumerate(header)}
+            def _col_num(keys: Tuple[str, ...]) -> Optional[float]:
+                for k in keys:
+                    for h_txt, c_idx in col_map.items():
+                        if k in h_txt and c_idx < len(row):
+                            v = _safe_finite_float(row[c_idx].replace(",", ""))
+                            if v is not None and v >= 0.0:
+                                return v
+                return None
+
+            paid = _col_num(("paid",))
+            free = _col_num(("free",))
+            streams = _col_num(("stream", "total")) or (nums[0] if nums else 0.0)
+            if paid is None and free is None:
+                paid = streams * 0.70
+                free = streams * 0.30
+            elif paid is None:
+                paid = max(0.0, streams - (free or 0.0))
+            elif free is None:
+                free = max(0.0, streams - (paid or 0.0))
+
+            radio_m = _col_num(("radio", "airplay"))
+            if radio_m is None:
+                radio_m = nums[1] if len(nums) >= 2 and nums[1] < 500.0 else 0.0
+            sales = _col_num(("sale",))
+            if sales is None:
+                sales = nums[2] if len(nums) >= 3 else (nums[1] if len(nums) >= 2 and nums[1] >= 500.0 else 0.0)
+            points = _col_num(("point", "pts")) or (nums[-1] if nums else 0.0)
+
+            rows_out.append(
+                {
+                    "rank": rank,
+                    "artist": artist,
+                    "title": title,
+                    "full_title": title_cell,
+                    "streams": float(streams),
+                    "paid_streams": float(paid),
+                    "free_streams": float(free),
+                    "radio_impressions_m": float(radio_m),
+                    "digital_sales": float(sales),
+                    "points": float(points),
+                }
+            )
+    return rows_out
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 6. ASYNC ORACLE POLLER & WEBSOCKET SUPERVISOR
 # ══════════════════════════════════════════════════════════════════════════════
 
 
@@ -1632,44 +2970,59 @@ class LiveOraclePoller:
         url: str,
         *,
         params: Optional[Dict[str, Any]] = None,
+        headers: Optional[Dict[str, str]] = None,
         allow_loopback_override: bool = False,
         max_bytes: int = 4_194_304,
         label: str = "Oracle",
     ) -> bytes:
         """
-        Fetches up to `max_bytes` (`4 MiB`) via streaming chunks. When `self.http_client is None`,
-        enforces SSRF/IMDS host blocking (`validate_outbound_https_url`) and `TLSv1.2+` `CERT_REQUIRED`.
+        Fetches up to `max_bytes` (`4 MiB`) via streaming chunks. Enforces SSRF/IMDS host
+        blocking (`validate_outbound_https_url`), `follow_redirects=False` (refusing `3xx`),
+        and `TLSv1.2+` `CERT_REQUIRED` (`build_hardened_ssl_context()`).
         """
         import httpx
         from .security_guard import build_hardened_ssl_context, validate_outbound_https_url
 
         owns_client = self.http_client is None
+        clean_url = validate_outbound_https_url(
+            url,
+            allow_loopback_override=allow_loopback_override,
+            resolve_dns=owns_client,
+        )
         if owns_client:
-            clean_url = validate_outbound_https_url(
-                url,
-                allow_loopback_override=allow_loopback_override,
-                resolve_dns=True,
-            )
             client = httpx.AsyncClient(
                 timeout=10.0,
                 follow_redirects=False,
                 verify=build_hardened_ssl_context(),
             )
         else:
-            clean_url = str(url or "").strip()
-            if not clean_url.lower().startswith("https://"):
-                if not (
-                    allow_loopback_override
-                    and clean_url.lower().startswith(("http://127.0.0.1", "http://localhost", "http://[::1]"))
-                ):
-                    raise PermissionError(f"Refusing non-HTTPS {label} URL: {url!r}")
             client = self.http_client  # type: ignore[assignment]
 
         chunks: List[bytes] = []
         total = 0
         try:
-            async with client.stream("GET", clean_url, params=params) as resp:
+            async with client.stream(
+                "GET",
+                clean_url,
+                params=params,
+                headers=headers,
+                follow_redirects=False,
+            ) as resp:
+                if 300 <= resp.status_code < 400:
+                    raise PermissionError(
+                        f"Refusing HTTP {resp.status_code} redirect from {label} oracle"
+                    )
                 resp.raise_for_status()
+                cl_raw = resp.headers.get("content-length") if hasattr(resp, "headers") else None
+                if cl_raw is not None:
+                    try:
+                        if int(cl_raw) > max_bytes:
+                            raise ValueError(
+                                f"{label} response exceeded {max_bytes} byte safety limit"
+                            )
+                    except (TypeError, ValueError) as exc:
+                        if isinstance(exc, ValueError) and "safety limit" in str(exc):
+                            raise
                 async for chunk in resp.aiter_bytes():
                     total += len(chunk)
                     if total > max_bytes:
@@ -1785,6 +3138,725 @@ class LiveOraclePoller:
             await self._emit(ev)
             emitted.append(ev)
         return emitted
+
+    async def poll_tsa_passengers_once(
+        self,
+        pair_id: str,
+        *,
+        url: str = TSA_PASSENGER_VOLUMES_URL,
+        baseline_remaining: float = 0.0,
+        active_burst_intensity: float = 0.0,
+        hours_remaining: float = 0.0,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls `tsa.gov/travel/passenger-volumes` (`OR-01` `KXTSA`) and emits zero-lookahead
+        `TelemetryEvent(source="COUNTER_UPDATE")` consumable by `Pod1CounterSlateStrategy`.
+        """
+        b_rem = _require_finite_float(baseline_remaining, "baseline_remaining")
+        burst = _require_finite_float(active_burst_intensity, "active_burst_intensity")
+        h_rem = _require_finite_float(hours_remaining, "hours_remaining")
+        if b_rem < 0.0 or burst < 0.0 or h_rem < 0.0:
+            raise ValueError("baseline_remaining, active_burst_intensity, and hours_remaining must be >= 0")
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        raw_bytes = await self._fetch_oracle_bytes(
+            url,
+            allow_loopback_override=allow_loopback_override,
+            label="TSA",
+        )
+        rows = parse_tsa_passenger_html(raw_bytes.decode("utf-8", errors="replace"))
+        if not rows:
+            return []
+        latest = rows[0]
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="COUNTER_UPDATE",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "current_count": int(latest["passengers"]),
+                "baseline_remaining": b_rem,
+                "active_burst_intensity": burst,
+                "hours_remaining": h_rem,
+                "channel": "TSA_CHECKPOINT_VOLUMES",
+                "record_date": str(latest["date"]),
+                "prior_year_count": latest.get("prior_year_passengers"),
+                "rows_parsed": len(rows),
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_rotten_tomatoes_once(
+        self,
+        pair_id: str,
+        slug_or_url: str,
+        *,
+        expected_remaining_reviews: int = 100,
+        wide_alpha: float = 6.5,
+        wide_beta: float = 5.5,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls Rotten Tomatoes (`OR-01` `KXRT`) and emits zero-lookahead
+        `TelemetryEvent(source="RT_SCORE")` consumable by `Pod1CounterSlateStrategy`.
+        """
+        rem_rev = _require_finite_int(expected_remaining_reviews, "expected_remaining_reviews")
+        w_alpha = _require_finite_float(wide_alpha, "wide_alpha")
+        w_beta = _require_finite_float(wide_beta, "wide_beta")
+        if rem_rev < 0 or w_alpha <= 0.0 or w_beta <= 0.0:
+            raise ValueError("Invalid Rotten Tomatoes Beta-Binomial parameters")
+
+        s_in = str(slug_or_url or "").strip()
+        if not s_in:
+            raise ValueError("slug_or_url must be non-empty")
+        if s_in.lower().startswith(("http://", "https://")):
+            target_url = s_in
+        else:
+            if ".." in s_in or "/" in s_in.strip("/"):
+                raise ValueError(f"Unsafe Rotten Tomatoes slug: {slug_or_url!r}")
+            target_url = f"{ROTTEN_TOMATOES_BASE_URL}{s_in.strip('/')}"
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        raw_bytes = await self._fetch_oracle_bytes(
+            target_url,
+            allow_loopback_override=allow_loopback_override,
+            label="Rotten Tomatoes",
+        )
+        parsed = parse_rotten_tomatoes_html(raw_bytes.decode("utf-8", errors="replace"))
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="RT_SCORE",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "current_fresh": int(parsed["current_fresh"]),
+                "current_total": int(parsed["current_total"]),
+                "expected_remaining_reviews": rem_rev,
+                "wide_alpha": w_alpha,
+                "wide_beta": w_beta,
+                "tomatometer_pct": int(parsed["tomatometer_pct"]),
+                "movie_title": str(parsed.get("movie_title") or ""),
+                "channel": "ROTTEN_TOMATOES",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_xtracker_once(
+        self,
+        pair_id: str,
+        handle: str,
+        *,
+        url: Optional[str] = None,
+        baseline_remaining: float = 20.0,
+        active_burst_intensity: float = 0.5,
+        hours_remaining: float = 12.0,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls `xtracker.polymarket.com` (`OR-01` `XTracker`) and emits zero-lookahead
+        `TelemetryEvent(source="COUNTER_UPDATE")` consumable by `Pod1CounterSlateStrategy`.
+        """
+        b_rem = _require_finite_float(baseline_remaining, "baseline_remaining")
+        burst = _require_finite_float(active_burst_intensity, "active_burst_intensity")
+        h_rem = _require_finite_float(hours_remaining, "hours_remaining")
+        if b_rem < 0.0 or burst < 0.0 or h_rem < 0.0:
+            raise ValueError("baseline_remaining, active_burst_intensity, and hours_remaining must be >= 0")
+
+        clean_handle = str(handle or "").strip().lstrip("@")
+        if not clean_handle or ".." in clean_handle or "/" in clean_handle:
+            raise ValueError(f"Invalid XTracker handle: {handle!r}")
+        target_url = url if url is not None else XTRACKER_DEFAULT_URL_TEMPLATE.format(handle=clean_handle)
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        raw_bytes = await self._fetch_oracle_bytes(
+            target_url,
+            allow_loopback_override=allow_loopback_override,
+            label="XTracker",
+        )
+        parsed = parse_xtracker_payload(raw_bytes.decode("utf-8", errors="replace"))
+        obs_ms = int(parsed["observed_ts_ms"]) if parsed.get("observed_ts_ms") is not None else pub_now_ms
+        eff_hours = (
+            float(parsed["window_hours_remaining"])
+            if parsed.get("window_hours_remaining") is not None
+            else h_rem
+        )
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="COUNTER_UPDATE",
+            observed_ts_ms=obs_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "current_count": int(parsed["current_count"]),
+                "baseline_remaining": b_rem,
+                "active_burst_intensity": burst,
+                "hours_remaining": eff_hours,
+                "channel": "XTRACKER",
+                "handle": str(parsed.get("handle") or clean_handle),
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_barttorvik_ratings_once(
+        self,
+        pair_id: str,
+        team_a: str,
+        team_b: str,
+        *,
+        url: str = BARTTORVIK_TEAM_RESULTS_URL,
+        days_since_tipoff: int = 14,
+        portal_turnover_frac: float = 0.35,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls keyless BartTorvik NCAAB efficiency ratings (`OR-02`) and emits zero-lookahead
+        `TelemetryEvent(source="NCAAB_RATINGS")` consumable by `Pod2NcaabPortalMakerStrategy`.
+        """
+        days = max(0, _require_finite_int(days_since_tipoff, "days_since_tipoff"))
+        churn = max(0.0, min(1.0, _require_finite_float(portal_turnover_frac, "portal_turnover_frac")))
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        raw_bytes = await self._fetch_oracle_bytes(
+            url,
+            allow_loopback_override=allow_loopback_override,
+            label="BartTorvik",
+        )
+        parsed = parse_barttorvik_ratings_payload(
+            raw_bytes.decode("utf-8", errors="replace"), team_a=team_a, team_b=team_b
+        )
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="NCAAB_RATINGS",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "days_since_tipoff": days,
+                "team_a_torvik_em": float(parsed["team_a_torvik_em"]),
+                "team_a_kenpom_em": float(parsed["team_a_kenpom_em"]),
+                "team_a_evanmiya_em": float(parsed["team_a_evanmiya_em"]),
+                "portal_turnover_frac": churn,
+                "team_b_adj_oe": float(parsed["team_b_adj_oe"]),
+                "team_b_adj_de": float(parsed["team_b_adj_de"]),
+                "team_a": parsed["team_a"],
+                "team_b": parsed["team_b"],
+                "team_a_adj_oe": float(parsed["team_a_adj_oe"]),
+                "team_a_adj_de": float(parsed["team_a_adj_de"]),
+                "channel": "BARTTORVIK",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_spacex_regulatory_gates_once(
+        self,
+        pair_id: str,
+        *,
+        faa_url: str = FAA_TFR_LIST_URL,
+        cameron_url: str = CAMERON_COUNTY_SPACEX_URL,
+        hours_to_deadline: float = 36.0,
+        faa_license_active: bool = True,
+        facility_filter: str = "TX",
+        keyword_filter: str = "SPACE",
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls FAA `91.143` TFRs (`tfr.faa.gov`) and Cameron County Hwy 4 SpaceX road closures
+        (`OR-04` `P1-24`) and emits `TelemetryEvent(source="SPACEX_GATE_ORACLE")` for `Pod6`.
+        """
+        h_dead = _require_finite_float(hours_to_deadline, "hours_to_deadline")
+        if h_dead < 0.0:
+            raise ValueError("hours_to_deadline must be >= 0")
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        faa_bytes = await self._fetch_oracle_bytes(
+            faa_url,
+            allow_loopback_override=allow_loopback_override,
+            label="FAA TFR",
+        )
+        cam_bytes = await self._fetch_oracle_bytes(
+            cameron_url,
+            allow_loopback_override=allow_loopback_override,
+            label="Cameron County",
+        )
+        tfrs = parse_faa_tfr_list(faa_bytes.decode("utf-8", errors="replace"))
+        fac_u = str(facility_filter or "").strip().upper()
+        kw_u = str(keyword_filter or "").strip().upper()
+        matched_tfrs = [
+            t
+            for t in tfrs
+            if (not fac_u or t["state"] == fac_u or fac_u in t["facility"] or t["is_boca_chica"])
+            and (
+                t["is_91_143_space_ops"]
+                or (kw_u and (kw_u in t["description"].upper() or kw_u in t["tfr_type"].upper()))
+            )
+        ]
+        cam = parse_cameron_county_closures_html(cam_bytes.decode("utf-8", errors="replace"))
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="SPACEX_GATE_ORACLE",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "hours_to_deadline": h_dead,
+                "faa_license_active": bool(faa_license_active),
+                "faa_91_143_tfr_posted": len(matched_tfrs) > 0,
+                "cameron_county_closure_posted": bool(cam["cameron_county_closure_posted"]),
+                "tfr_count": len(matched_tfrs),
+                "closures_count": int(cam["closures_count"]),
+                "channel": "SPACEX_FAA_CAMERON",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_nhc_recon_once(
+        self,
+        pair_id: str,
+        *,
+        url: str = NHC_RECON_ARCHIVE_INDEX_URL,
+        target_category: int = 3,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls NOAA/NHC recon text (`URNT12` Vortex Data Message or `HDOB` packet, `OR-04` `P1-21`)
+        and emits `TelemetryEvent(source="NHC_RECON_ADVISORY")` for `Pod6`.
+        """
+        cat = max(1, min(5, _require_finite_int(target_category, "target_category")))
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        raw_bytes = await self._fetch_oracle_bytes(
+            url,
+            allow_loopback_override=allow_loopback_override,
+            label="NHC Recon",
+        )
+        raw_text = raw_bytes.decode("utf-8", errors="replace")
+        if "<pre" in raw_text.lower():
+            pre_blocks = re.findall(r"<pre[^>]*>([\s\S]*?)</pre>", raw_text, flags=re.IGNORECASE)
+            if pre_blocks:
+                raw_text = "\n".join(_html.unescape(b) for b in pre_blocks)
+
+        if re.search(r"\b(?:URNT12|URPN12|VORTEX DATA MESSAGE)\b", raw_text, flags=re.IGNORECASE):
+            parsed = parse_nhc_recon_vdm(raw_text)
+        else:
+            parsed = parse_nhc_hdob_packet(raw_text)
+
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="NHC_RECON_ADVISORY",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "flight_level_mb": int(parsed["flight_level_mb"]),
+                "peak_fl_wind_kt": float(parsed["peak_fl_wind_kt"]),
+                "sfmr_surface_wind_kt": float(parsed["sfmr_surface_wind_kt"]),
+                "intensity_kt": float(parsed["intensity_kt"]),
+                "pressure_mb": float(parsed["pressure_mb"]),
+                "target_category": cat,
+                "packet_type": str(parsed["packet_type"]),
+                "channel": "NHC_RECON",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_eia_crude_stocks_once(
+        self,
+        pair_id: str,
+        *,
+        url: str = EIA_V2_PETROLEUM_SUM_URL,
+        api_key: str = "DEMO_KEY",
+        consensus_change_mbbl: float = 0.0,
+        api_tuesday_change_mbbl: float = 0.0,
+        strike_stocks_mbbl: float = 428.0,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls EIA weekly commercial crude oil stocks (`api.eia.gov` v2 `DEMO_KEY` or keyless
+        WPSR text/CSV, `OR-04` `P1-22`) and emits `TelemetryEvent(source="EIA_API_CASCADE")`.
+        """
+        cons_chg = _require_finite_float(consensus_change_mbbl, "consensus_change_mbbl")
+        api_chg = _require_finite_float(api_tuesday_change_mbbl, "api_tuesday_change_mbbl")
+        strike = _require_finite_float(strike_stocks_mbbl, "strike_stocks_mbbl")
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        params: Optional[Dict[str, Any]] = None
+        if "api.eia.gov" in url.lower():
+            params = {
+                "api_key": api_key,
+                "frequency": "weekly",
+                "data[0]": "value",
+                "sort[0][column]": "period",
+                "sort[0][direction]": "desc",
+                "length": "5",
+            }
+        raw_bytes = await self._fetch_oracle_bytes(
+            url,
+            params=params,
+            allow_loopback_override=allow_loopback_override,
+            label="EIA",
+        )
+        body = raw_bytes.decode("utf-8", errors="replace").strip()
+        if body.startswith("{") or body.startswith("["):
+            parsed = parse_eia_crude_v2_payload(body)
+        else:
+            parsed = parse_eia_wpsr_text(body)
+
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="EIA_API_CASCADE",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "prior_eia_stocks_mbbl": float(parsed["prior_eia_stocks_mbbl"]),
+                "consensus_change_mbbl": cons_chg,
+                "api_tuesday_change_mbbl": api_chg,
+                "strike_stocks_mbbl": strike,
+                "period": str(parsed.get("period") or ""),
+                "weekly_change_mbbl": float(parsed.get("weekly_change_mbbl", 0.0)),
+                "channel": "EIA_WPSR",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_gas_prices_once(
+        self,
+        pair_id: str,
+        *,
+        aaa_url: str = AAA_GAS_PRICES_URL,
+        gasbuddy_url: Optional[str] = GASBUDDY_AVG_URL,
+        rbob_5d_delta_usd_per_gal: float = 0.0,
+        strike_usd: float = 3.15,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls AAA & GasBuddy retail gas averages (`OR-04` `P1-19`) and emits
+        `TelemetryEvent(source="AAA_GAS_ORACLE")` for `Pod6`.
+        """
+        rbob_d = _require_finite_float(rbob_5d_delta_usd_per_gal, "rbob_5d_delta_usd_per_gal")
+        strike = _require_finite_float(strike_usd, "strike_usd")
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        aaa_bytes = await self._fetch_oracle_bytes(
+            aaa_url,
+            allow_loopback_override=allow_loopback_override,
+            label="AAA Gas",
+        )
+        aaa = parse_aaa_gas_html(aaa_bytes.decode("utf-8", errors="replace"))
+        gb_usd = float(aaa["today_aaa_usd"])
+        if gasbuddy_url:
+            gb_bytes = await self._fetch_oracle_bytes(
+                gasbuddy_url,
+                allow_loopback_override=allow_loopback_override,
+                label="GasBuddy",
+            )
+            gb = parse_gasbuddy_payload(gb_bytes.decode("utf-8", errors="replace"))
+            gb_usd = float(gb["gasbuddy_2200_et_usd"])
+
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="AAA_GAS_ORACLE",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "today_aaa_usd": float(aaa["today_aaa_usd"]),
+                "gasbuddy_2200_et_usd": gb_usd,
+                "rbob_5d_delta_usd_per_gal": rbob_d,
+                "strike_usd": strike,
+                "channel": "AAA_GASBUDDY",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_mortgage_rates_once(
+        self,
+        pair_id: str,
+        *,
+        url: str = MND_MORTGAGE_RATES_URL,
+        strike_pct: float = 6.45,
+        obmmi_thu_to_tue_rates_pct: Optional[Sequence[float]] = None,
+        obmmi_tuesday_rate_pct: Optional[float] = None,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls Mortgage News Daily / Freddie Mac PMMS (`OR-04` `P1-18`) and emits
+        `TelemetryEvent(source="PMMS_MORTGAGE_LOCK")` for `Pod6`.
+        """
+        strike = _require_finite_float(strike_pct, "strike_pct")
+        locks_override = (
+            [_require_finite_float(x, "obmmi_rate") for x in obmmi_thu_to_tue_rates_pct]
+            if obmmi_thu_to_tue_rates_pct is not None
+            else None
+        )
+        tue_override = (
+            _require_finite_float(obmmi_tuesday_rate_pct, "obmmi_tuesday_rate_pct")
+            if obmmi_tuesday_rate_pct is not None
+            else None
+        )
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        raw_bytes = await self._fetch_oracle_bytes(
+            url,
+            allow_loopback_override=allow_loopback_override,
+            label="MND/PMMS",
+        )
+        parsed = parse_mnd_or_pmms_rates(raw_bytes.decode("utf-8", errors="replace"))
+        locks = locks_override if locks_override else list(parsed["obmmi_thu_to_tue_rates_pct"])
+        tue_rate = tue_override if tue_override is not None else float(parsed["obmmi_tuesday_rate_pct"])
+
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="PMMS_MORTGAGE_LOCK",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "obmmi_thu_to_tue_rates_pct": locks,
+                "mnd_wednesday_rate_pct": float(parsed["mnd_wednesday_rate_pct"]),
+                "obmmi_tuesday_rate_pct": tue_rate,
+                "strike_pct": strike,
+                "channel": "MND_PMMS",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_cdc_measles_once(
+        self,
+        pair_id: str,
+        *,
+        url: str = CDC_MEASLES_CASES_URL,
+        prior_cdc_national_cases: Optional[int] = None,
+        strike_cases: int = 450,
+        cutoff_lag_buffer_cases: int = 2,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls CDC Socrata / state health measles updates (`OR-04` `P1-23`) and emits
+        `TelemetryEvent(source="CDC_STATE_ROLLUP")` for `Pod6`.
+        """
+        strike = _require_finite_int(strike_cases, "strike_cases")
+        lag_buf = max(0, _require_finite_int(cutoff_lag_buffer_cases, "cutoff_lag_buffer_cases"))
+        prior_in = (
+            _require_finite_int(prior_cdc_national_cases, "prior_cdc_national_cases")
+            if prior_cdc_national_cases is not None
+            else None
+        )
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        raw_bytes = await self._fetch_oracle_bytes(
+            url,
+            allow_loopback_override=allow_loopback_override,
+            label="CDC Measles",
+        )
+        parsed = parse_cdc_measles_socrata_or_html(raw_bytes.decode("utf-8", errors="replace"))
+        eff_prior = (
+            prior_in
+            if prior_in is not None
+            else (
+                int(parsed["prior_cdc_national_cases"])
+                if parsed.get("prior_cdc_national_cases") is not None
+                else 400
+            )
+        )
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="CDC_STATE_ROLLUP",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "prior_cdc_national_cases": eff_prior,
+                "state_incremental_deltas": dict(parsed["state_incremental_deltas"]),
+                "strike_cases": strike,
+                "cutoff_lag_buffer_cases": lag_buf,
+                "channel": "CDC_MEASLES",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_pga_cut_once(
+        self,
+        pair_id: str,
+        player_name: str,
+        *,
+        url: str = ESPN_PGA_SCOREBOARD_URL,
+        cut_line_rank: int = 65,
+        wind_penalty_strokes_per_18: float = 2.2,
+        player_sg_per_round: float = 0.5,
+        player_in_gusty_wave: bool = False,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls ESPN PGA scoreboard (`OR-04` `P1-16`), runs `GolfCutLineWavePricer`, and emits
+        `TelemetryEvent(source="ALTDATA_CLIFF_ORACLE", niche_code="P1_16")` for `Pod6`.
+        """
+        rank_i = _require_finite_int(cut_line_rank, "cut_line_rank")
+        wind_pen = _require_finite_float(wind_penalty_strokes_per_18, "wind_penalty_strokes_per_18")
+        sg = _require_finite_float(player_sg_per_round, "player_sg_per_round")
+
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        raw_bytes = await self._fetch_oracle_bytes(
+            url,
+            allow_loopback_override=allow_loopback_override,
+            label="ESPN PGA",
+        )
+        parsed = parse_espn_pga_scoreboard_payload(raw_bytes.decode("utf-8", errors="replace"))
+        q = _norm_team_key(player_name)
+        matched = next(
+            (p for p in parsed["players"] if _norm_team_key(p["player_name"]) == q),
+            None,
+        )
+        if matched is None:
+            matched = next(
+                (p for p in parsed["players"] if q and q in _norm_team_key(p["player_name"])),
+                None,
+            )
+        if matched is None:
+            return []
+
+        golf_eval = GolfCutLineWavePricer.evaluate_player_cut_survival(
+            player_name=matched["player_name"],
+            current_score_to_par=float(matched["current_score_to_par"]),
+            holes_remaining_to_36=int(matched["holes_remaining_to_36"]),
+            player_sg_per_round=sg,
+            player_in_gusty_wave=bool(player_in_gusty_wave or matched.get("gusty_wave")),
+            gusty_wave_field_fraction=float(parsed["gusty_wave_field_fraction"]),
+            gusty_wave_holes_left_avg=float(parsed["gusty_wave_holes_left_avg"]),
+            wind_penalty_strokes_per_18=wind_pen,
+            current_projected_cut_to_par=float(parsed["projected_cut_to_par"]),
+            cut_line_rank=rank_i,
+        )
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="ALTDATA_CLIFF_ORACLE",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "fair_prob_yes": float(golf_eval.make_cut_prob_yes),
+                "niche_code": "P1_16",
+                "player_name": golf_eval.player_name,
+                "current_score_to_par": golf_eval.current_score_to_par,
+                "holes_remaining_to_36": golf_eval.holes_remaining_to_36,
+                "naive_projected_cut_to_par": golf_eval.naive_projected_cut_to_par,
+                "wind_adjusted_cut_to_par": golf_eval.wind_adjusted_cut_to_par,
+                "cut_line_rank": rank_i,
+                "channel": "ESPN_PGA",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
+
+    async def poll_kworb_billboard_once(
+        self,
+        pair_id: str,
+        song_a_query: str,
+        song_b_query: str,
+        *,
+        url: str = KWORB_CHARTS_URL,
+        as_of_date_iso: Optional[str] = None,
+        regime_2027_youtube_active: bool = False,
+        now_ms: Optional[int] = None,
+        allow_loopback_override: bool = False,
+    ) -> List[TelemetryEvent]:
+        """
+        Polls `kworb.net/charts/` (`OR-04` `P1-20`), runs `BillboardLuminateReconstructor`,
+        and emits `TelemetryEvent(source="ALTDATA_CLIFF_ORACLE", niche_code="P1_20")` for `Pod6`.
+        """
+        live_recv_ns = monotonic_epoch_ns() if now_ms is None else None
+        pub_now_ms = now_ms if now_ms is not None else (live_recv_ns // 1_000_000)  # type: ignore[operator]
+        raw_bytes = await self._fetch_oracle_bytes(
+            url,
+            allow_loopback_override=allow_loopback_override,
+            label="Kworb Charts",
+        )
+        rows = parse_kworb_charts_html(raw_bytes.decode("utf-8", errors="replace"))
+        if not rows:
+            return []
+
+        def _find_song(query: str) -> Optional[Dict[str, Any]]:
+            q = _norm_team_key(query)
+            if not q:
+                return None
+            for r in rows:
+                if _norm_team_key(r["title"]) == q or _norm_team_key(r["full_title"]) == q:
+                    return r
+            for r in rows:
+                if q in _norm_team_key(r["full_title"]):
+                    return r
+            return None
+
+        sa = _find_song(song_a_query)
+        sb = _find_song(song_b_query)
+        if sa is None or sb is None:
+            return []
+
+        bb = BillboardLuminateReconstructor.compare_chart_contenders(
+            song_a_paid_streams=float(sa["paid_streams"]),
+            song_a_free_streams=float(sa["free_streams"]),
+            song_a_radio_impressions_m=float(sa["radio_impressions_m"]),
+            song_a_digital_sales=float(sa["digital_sales"]),
+            song_b_paid_streams=float(sb["paid_streams"]),
+            song_b_free_streams=float(sb["free_streams"]),
+            song_b_radio_impressions_m=float(sb["radio_impressions_m"]),
+            song_b_digital_sales=float(sb["digital_sales"]),
+            regime_2027_youtube_active=bool(regime_2027_youtube_active),
+            as_of_date_iso=as_of_date_iso,
+        )
+        ev = build_telemetry_event(
+            pair_id=pair_id,
+            source="ALTDATA_CLIFF_ORACLE",
+            observed_ts_ms=pub_now_ms,
+            published_ts_ms=pub_now_ms,
+            recv_ns=monotonic_epoch_ns() if live_recv_ns is not None else None,
+            payload={
+                "fair_prob_yes": float(bb["prob_song_a_number_one"]),
+                "niche_code": "P1_20",
+                "song_a_title": sa["full_title"],
+                "song_b_title": sb["full_title"],
+                "song_a_points": float(bb["song_a_points"]),
+                "song_b_points": float(bb["song_b_points"]),
+                "luminate_regime": str(bb["luminate_regime"]),
+                "channel": "KWORB_BILLBOARD",
+            },
+        )
+        await self._emit(ev)
+        return [ev]
 
     async def run_live_oracles(
         self,

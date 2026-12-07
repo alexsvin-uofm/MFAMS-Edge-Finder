@@ -27,10 +27,10 @@ Living reference checklist compiled from our full 58-turn chat history across **
 ## 2. Missing Live Upstream Data Feeds for Existing Kalshi Pods (`Port 8000`)
 *(Pricing math & `TelemetryEvent` normalizers are already in `edge_finder/niche_exploits.py`, `edge_finder/kalshi_macro_sports_niches.py`, and `edge_finder/kalshi_zero_fee_altdata.py`, but `edge_finder/live_oracles.py` needs live HTTP/WS fetchers for these sources — Turns 5, 9, 27-30)*
 
-- [ ] **`OR-01` `Pod1` Live Counter & Critic Pollers (`KXTSA`, `XTracker`, `KXRT`)**: Async HTTP scrapers for `tsa.gov` daily checkpoint passenger tables, `XTracker` post counts, and live Rotten Tomatoes critic review counts / Tomatometer scores.
-- [ ] **`OR-02` `Pod2` Live NCAAB Ratings & Clock Feed (`KXNCAAMB*`)**: Automated daily `BartTorvik` / `EvanMiya` portal-adjusted efficiency fetcher + live `ESPN` / `NCAA` game-clock and score poller emitting `NCAAB_RATINGS` and `NCAAB_CLOCK` events.
+- [x] **`OR-01` `Pod1` Live Counter & Critic Pollers (`KXTSA`, `XTracker`, `KXRT`)**: Async HTTP scrapers & normalizers wired in `edge_finder/live_oracles.py` for `tsa.gov` daily checkpoint passenger tables (`parse_tsa_passenger_html`), `rottentomatoes.com` critic review counts / Tomatometer scores (`parse_rotten_tomatoes_html`), and mock-verified `xtracker.polymarket.com` post counts (`parse_xtracker_payload`).
+- [ ] **`OR-02` `Pod2` Live NCAAB Ratings & Clock Feed (`KXNCAAMB*`)**: Keyless `BartTorvik` efficiency parser & poller (`parse_barttorvik_ratings_payload` / `poll_barttorvik_ratings_once`) done in `edge_finder/live_oracles.py`; live `ESPN`/`NCAA` game-clock poller and paid `EvanMiya` API feed remain pending.
 - [ ] **`OR-03` `Pod3` Live Earnings Call Audio/Transcript Stream + Base-Rate DB (`KXEARN-*`)**: Live webcast/SIP transcript chunker feeding `EARNINGS_TRANSCRIPT` into `TranscriptAndNcaabNormalizer`, backed by a 12-quarter SEC/transcript historical word base-rate SQLite table.
-- [ ] **`OR-04` `Pod6` (`P1-16..P1-24`) Remaining `$0`-Maker-Fee Alt-Data Pollers**:
+- [x] **`OR-04` `Pod6` (`P1-16..P1-24`) Remaining `$0`-Maker-Fee Alt-Data Pollers** *(keyless public parsers + SSRF/TLS `LiveOraclePoller` methods wired in `edge_finder/live_oracles.py`; paid CME RBOB / OBMMI terminals fall back to keyless feeds)*:
   - `P1-16` (`KXPGA*`): Live PGA Tour 36-hole cut-line & AM/PM tee-time wind-wave poller.
   - `P1-18` (`KXMORTGAGE`): Wednesday-close `Optimal Blue OBMMIC30YF` / `Mortgage News Daily` rate-lock poller.
   - `P1-19` (`KXAAAGAS`): Live `GasBuddy` intraday national pump average + CME `RBOB` wholesale rack poller.
@@ -46,9 +46,9 @@ Living reference checklist compiled from our full 58-turn chat history across **
 ## 3. Teammate Collaboration, Git & Repo Hygiene
 *(Discussed in Turns 27, 43, 53, 55 — Note CI-pinned invariant: NEVER modify `edge_finder/__init__.py` `len(__all__) == 227` or `ui/index.html` line `874`)*
 
-- [ ] **`DX-01` Drop-In `strategies_custom/` Auto-Loader + `docs/TEAMMATE_ONBOARDING.md` (`Turn 55`)**: Auto-discover standalone `strategies_custom/*.py` pod classes in `run_cockpit.py` and `edge_finder/shadow_desk.py` so MFAMS teammates can add strategies via PR without editing core engine files or touching `edge_finder/__init__.py`.
+- [x] **`DX-01` Drop-In `strategies_custom/` Auto-Loader + `docs/TEAMMATE_ONBOARDING.md` (`Turn 55`)**: Standalone `strategies_custom/*.py` pod discovery & circuit-breaker adapter (`edge_finder/custom_pod_loader.py` + `strategies_custom/_template_custom_pod.py`) wired into `run_cockpit.py`, `edge_finder/shadow_desk.py`, and `edge_finder/cloud_daemon.py` without modifying `edge_finder/__init__.py` (`227` exports).
 - [ ] **`DX-02` Initialize Git & Push Sister Repo `MFAMS-Equities-Desk` (`Port 8001`, `Turns 27, 53`)**: Run `git init`, add GitHub Actions CI, and push `MFAMS-Equities-Desk` to a private GitHub repo (`https://github.com/alexsvin-uofm/MFAMS-Equities-Desk`) + create a matching Desktop `.lnk` shortcut for Port `8001`.
-- [ ] **`DX-03` Commit Strategy Blueprints into `docs/` (`Turn 53`)**: Copy `fast_wealth_optimal_strategy_blueprint.md` and `mfams_dual_desk_strategy_catalog.md` into `docs/` so teammates cloning from GitHub have all playbooks in-repo.
+- [x] **`DX-03` Commit Strategy Blueprints into `docs/` (`Turn 53`)**: Copied `docs/fast_wealth_optimal_strategy_blueprint.md` and `docs/mfams_dual_desk_strategy_catalog.md` into `docs/` so teammates cloning from GitHub have all playbooks in-repo.
 
 ---
 
@@ -67,9 +67,9 @@ Living reference checklist compiled from our full 58-turn chat history across **
   2. **NOAA `GOES-East` 5-Min Satellite Cloud-Shadow Pixels over Airport Runway GPS -> `KXHIGH*` Early Peak Detector** (`25m` lead before tarmac thermometer stalls).
   3. **SSL Certificate Transparency Logs (`crt.sh`) & Package Registries -> Tech/AI Launch Contracts** (spotting new `*.openai.com` / `*.apple.com` certs before product press releases).
   4. **CFTC Self-Certification Filing Watcher (`cftc.gov`)** for Day-1 alerts when Kalshi files brand-new contract categories.
-- [ ] **`AL-08` Live `UnifiedEventBus` Pod Wrappers for `S-NEW-1..S-NEW-6` (`docs/KALSHI_STRATEGY_AND_MATH_BLUEPRINT.md`)**:
+- [x] **`AL-08` Live `UnifiedEventBus` Pod Wrappers for `S-NEW-1..S-NEW-6` (`docs/KALSHI_STRATEGY_AND_MATH_BLUEPRINT.md`)**:
   - Pricing, quadrature, Surplus Quarter-Kelly sizing, FastAPI `/api/kalshi-alpha-parlays`, CLI `kalshi-parlays`, and the Cockpit **New Alpha & Parlays** WebApp tab are **implemented** in `edge_finder/kalshi_new_alpha_parlays.py`.
-  - Next step: wire live REST/WS scanners onto `UnifiedEventBus` for `S-NEW-1` (Collateral Return `NO`-baskets), `S-NEW-2` (`0.1c` subpenny tail walls), `S-NEW-3` (`/events/multivariate` Fréchet + `3s` RFQ confirm gate), and `S-NEW-6` (cross-event Range vs. Above-`K` 3-leg parity).
+  - Live/replay `UnifiedEventBus` pods (`SNew1CollateralReturnPod`, `SNew2SubpennyTailPod`, `SNew3NonSportsMveRfqPod` with `3s` RFQ confirm gate & MI sports geofence, and cross-event `SNew6RangeParityPod`) + live scanners (`price_ranges` `0.1c`, `/events/multivariate`, cross-event Range parity) are wired in `edge_finder/al08_pods.py`, `edge_finder/market_scanner.py`, `edge_finder/shadow_desk.py`, `edge_finder/server.py`, and `#parlaylab-stage` (`AL08_LIVE`).
 
 ### 4B. Equities, Options, Futures & Multi-Agent Research (`Port 8001` & Stage 3)
 - [ ] **`EQ-01` Interactive Brokers (`IBKR`) Live Connector for CME Micro-Futures & `§1256` Options (`Turns 25, 27, 41, 51, 52`)**: Extend `MFAMS-Equities-Desk` beyond Alpaca `1x` ETFs to execute **CME `MES`/`MNQ`/`MBT`**, **Wing-Capped `SPY` Earnings Iron Butterflies (`P2-07`)**, and **Cash-Settled European `XSP`/`SPX`/`NDX` `§1256` `35Δ/15Δ` Verticals** (`0` `4:00-5:30 PM` pin risk, `60/40` tax, `0` wash sales).

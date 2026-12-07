@@ -41,6 +41,11 @@ import time
 from typing import Any, Dict, List, Optional
 
 from .bus import BookTopology, MarketEvent, UnifiedEventBus
+from .custom_pod_loader import (
+    CustomPodDiscoveryResult,
+    SafeCustomPodAdapter,
+    discover_and_instantiate_custom_pods,
+)
 from .discord_notifier import DiscordAlertNotifier
 from .kalshi_executor import (
     KalshiEnvironment,
@@ -102,6 +107,8 @@ class CloudDaemonConfig:
     digest_interval_sec: float = 3_600.0
     allow_live_money: bool = False
     discord_webhook_url: str = field(default="", repr=False)
+    enable_custom_pods: bool = False
+    custom_pods_dir: Optional[Path] = None
 
     @classmethod
     def from_env(cls) -> CloudDaemonConfig:
@@ -122,6 +129,13 @@ class CloudDaemonConfig:
             "true",
             "yes",
         )
+        enable_custom = os.environ.get("MFAMS_CUSTOM_PODS", "false").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        raw_custom_dir = os.environ.get("MFAMS_CUSTOM_PODS_DIR", "").strip()
+        custom_dir = Path(raw_custom_dir) if raw_custom_dir else None
         return cls(
             mode=mode,
             cloud_region=os.environ.get("CLOUD_REGION", "us-east-1").strip() or "us-east-1",
@@ -138,6 +152,8 @@ class CloudDaemonConfig:
             order_group_limit_15s=max(10, int(os.environ.get("MFAMS_ORDER_GROUP_15S", "150"))),
             allow_live_money=allow_live,
             discord_webhook_url=os.environ.get("DISCORD_WEBHOOK_URL", "").strip(),
+            enable_custom_pods=enable_custom,
+            custom_pods_dir=custom_dir,
         )
 
 
@@ -291,6 +307,19 @@ class CloudTraderDaemon:
         self.bus.subscribe_universal(self._vpin_trade_bridge)
         self.bus.subscribe_universal(self.lip_strategy.on_event)
         self.bus.subscribe_universal(self._telemetry_alert_bridge)
+
+        self.custom_pod_discovery: Optional[CustomPodDiscoveryResult] = None
+        self.custom_pods: List[SafeCustomPodAdapter] = []
+        if self.config.enable_custom_pods:
+            self.custom_pod_discovery = discover_and_instantiate_custom_pods(
+                broker=self.risk_guardian,
+                portfolio=self.portfolio,
+                custom_pods_dir=self.config.custom_pods_dir,
+                reserved_strategy_ids={"LIP_QUEUE_SHIELDED_MAKER"},
+            )
+            self.custom_pods = list(self.custom_pod_discovery.adapters)
+            for adapter in self.custom_pods:
+                self.bus.subscribe_universal(adapter.on_event)
 
         self._known_fill_ids: set[str] = {
             str(r["fill_id"]) for r in self.store.list_fills() if r.get("fill_id")
@@ -575,6 +604,14 @@ class CloudTraderDaemon:
             "available_cash_usd": round(eq.available_cash_usd, 4),
             "discord_alerts_sent": self.notifier.delivered_count,
             "discord_dry_run": self.notifier.dry_run,
+            "custom_pods_enabled": bool(self.config.enable_custom_pods),
+            "custom_pods_loaded_count": len(self.custom_pods),
+            "custom_pods_error_count": (
+                len(self.custom_pod_discovery.errors) + sum(ad.error_count for ad in self.custom_pods)
+                if self.custom_pod_discovery is not None
+                else 0
+            ),
+            "custom_pods_loaded_ids": [ad.strategy_id for ad in self.custom_pods],
             "ssh_cockpit_tunnel_cmd": f"ssh -N -L {self.config.bind_port}:127.0.0.1:{self.config.bind_port} ubuntu@<us-east-1-ip>",
             "dmm_scorecard": {
                 "two_sided_uptime_pct": scorecard.two_sided_uptime_pct,
@@ -705,6 +742,9 @@ def build_default_cloud_status_snapshot(
     bankroll_usd: float = 2_500.0,
     cloud_region: str = "us-east-1",
     mode: str = "SHADOW_PAPER",
+    *,
+    enable_custom_pods: bool = False,
+    custom_pods_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Deterministic self-test snapshot for `/api/cloud-status` and `run_cockpit.py cloud-daemon --check`."""
     import tempfile
@@ -724,6 +764,8 @@ def build_default_cloud_status_snapshot(
             bankroll_usd=max(50.0, float(bankroll_usd)),
             db_path=Path(tmp) / "cloud_check.db",
             ticks_dir=Path(tmp) / "ticks",
+            enable_custom_pods=bool(enable_custom_pods),
+            custom_pods_dir=Path(custom_pods_dir) if custom_pods_dir is not None else None,
         )
         daemon = CloudTraderDaemon(cfg)
         try:

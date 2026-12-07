@@ -104,6 +104,7 @@ import os
 from pathlib import Path
 from typing import List
 
+from edge_finder.al08_pods import build_al08_live_scanner_snapshot
 from edge_finder.bus import UnifiedEventBus
 from edge_finder.cloud_daemon import (
     CloudDaemonConfig,
@@ -112,6 +113,7 @@ from edge_finder.cloud_daemon import (
     build_default_cloud_status_snapshot,
 )
 from edge_finder.compounding_sim import build_default_compounding_snapshot
+from edge_finder.custom_pod_loader import inspect_custom_pods_metadata
 from edge_finder.crypto_futures_equities import (
     BankrollTierComparisonEngine,
     Btc15mExactKernelPricer,
@@ -759,6 +761,27 @@ def main() -> None:
         default=10_000.0,
         help="Initial shadow bankroll in USD (default: 10000.0)",
     )
+    p_shadow.add_argument(
+        "--al08-pods",
+        action="store_true",
+        help="Enable live/replay AL-08 UnifiedEventBus pods (S-NEW-1/2/3/6) inside shadow session",
+    )
+    p_shadow.add_argument(
+        "--custom-pods",
+        action="store_true",
+        help="Auto-load teammate drop-in pods from strategies_custom/*.py",
+    )
+    p_shadow.add_argument(
+        "--custom-pods-dir",
+        type=Path,
+        default=None,
+        help="Optional override directory for custom strategy pods (default: strategies_custom/)",
+    )
+    p_shadow.add_argument(
+        "--list-custom-pods",
+        action="store_true",
+        help="Inspect custom pod metadata in strategies_custom/ without executing shadow replay",
+    )
     p_shadow.add_argument("--json", action="store_true", help="Emit strict JSON output")
 
     p_comp = sub.add_parser(
@@ -887,6 +910,17 @@ def main() -> None:
         type=int,
         default=int(os.environ.get("MFAMS_BIND_PORT", "8000")),
         help="Port for Cockpit UI & healthcheck (default: 8000)",
+    )
+    p_cloud.add_argument(
+        "--custom-pods",
+        action="store_true",
+        help="Auto-load teammate drop-in pods from strategies_custom/*.py",
+    )
+    p_cloud.add_argument(
+        "--custom-pods-dir",
+        type=Path,
+        default=None,
+        help="Optional override directory for custom strategy pods (default: strategies_custom/)",
     )
     p_cloud.add_argument("--json", action="store_true", help="Emit strict JSON output")
 
@@ -1382,7 +1416,27 @@ def main() -> None:
                 f"P(25bp)={zq['prob_move']:+.2%}"
             )
     elif args.cmd == "shadow":
-        snap = build_default_shadow_snapshot(bankroll_usd=args.bankroll_usd)
+        if args.list_custom_pods:
+            meta = inspect_custom_pods_metadata(args.custom_pods_dir)
+            if args.json:
+                print(json.dumps({"custom_pods": meta, "count": len(meta)}, indent=2, allow_nan=False))
+            else:
+                print(f"=== CUSTOM STRATEGY PODS ({len(meta)} discovered) ===")
+                if not meta:
+                    print("  (none discovered)")
+                for item in meta:
+                    print(
+                        f"  [{item.get('status', 'UNKNOWN'):18s}] {item.get('strategy_id', '-'):28s} "
+                        f"| class={item.get('class_name', '-')} | enabled={item.get('enabled')} "
+                        f"| file={item.get('file_path', '')}"
+                    )
+            return
+        snap = build_default_shadow_snapshot(
+            bankroll_usd=args.bankroll_usd,
+            enable_al08_pods=bool(args.al08_pods),
+            enable_custom_pods=bool(args.custom_pods),
+            custom_pods_dir=args.custom_pods_dir,
+        )
         if args.json:
             print(json.dumps(snap, indent=2, allow_nan=False))
         else:
@@ -1407,6 +1461,14 @@ def main() -> None:
                 f"Net=${rep['net_pnl_usd']:+.4f} | +10s={rep['markout_10s_avg_bps']:+.1f} bps | "
                 f"+5m={rep['markout_5m_avg_bps']:+.1f} bps | DoubleEntry={rep['double_entry_ok']}"
             )
+            if rep.get("al08_metrics"):
+                print(f"AL-08 Pods: {json.dumps(rep['al08_metrics'], sort_keys=True)}")
+            if rep.get("custom_pods", {}).get("enabled"):
+                cp = rep["custom_pods"]
+                print(
+                    f"Custom Pods: Loaded={cp.get('loaded_custom_pods', [])} | "
+                    f"Errors={len(cp.get('custom_pod_errors', []))}"
+                )
             print(f"Canary Readiness: READY={rd['ready_for_canary']}")
             for chk in rd["checks"]:
                 tag = "PASS" if chk["passed"] else "FAIL"
@@ -1543,11 +1605,16 @@ def main() -> None:
                 f"| DMM_Ready={sc['dmm_application_ready']}"
             )
     elif args.cmd == "cloud-daemon":
+        base_env = CloudDaemonConfig.from_env()
+        eff_custom_pods = bool(args.custom_pods or base_env.enable_custom_pods)
+        eff_custom_dir = args.custom_pods_dir if args.custom_pods_dir is not None else base_env.custom_pods_dir
         if args.check or not args.serve:
             snap = build_default_cloud_status_snapshot(
                 bankroll_usd=args.bankroll_usd,
                 cloud_region=args.region,
                 mode=args.mode,
+                enable_custom_pods=eff_custom_pods,
+                custom_pods_dir=eff_custom_dir,
             )
             if args.json:
                 print(json.dumps(snap, indent=2, allow_nan=False))
@@ -1558,14 +1625,14 @@ def main() -> None:
                 )
                 print(
                     f"  Equity=${snap['equity_usd']:,.2f} | ActiveOrders={snap['active_resting_orders']} | "
-                    f"DiscordSent={snap['discord_alerts_sent']} (DryRun={snap['discord_dry_run']})"
+                    f"DiscordSent={snap['discord_alerts_sent']} (DryRun={snap['discord_dry_run']}) | "
+                    f"CustomPods={snap.get('custom_pods_loaded_count', 0)}"
                 )
                 print(f"  Laptop SSH Tunnel: {snap['ssh_cockpit_tunnel_cmd']}")
         else:
             import signal
             import uvicorn
 
-            base_env = CloudDaemonConfig.from_env()
             try:
                 mode_enum = CloudDaemonMode(args.mode.strip().upper())
             except ValueError:
@@ -1586,6 +1653,8 @@ def main() -> None:
                 order_group_limit_15s=base_env.order_group_limit_15s,
                 allow_live_money=base_env.allow_live_money,
                 discord_webhook_url=base_env.discord_webhook_url,
+                enable_custom_pods=eff_custom_pods,
+                custom_pods_dir=eff_custom_dir,
             )
             from edge_finder.security_guard import assert_safe_bind_host, load_and_audit_private_key
 
@@ -1821,6 +1890,10 @@ def main() -> None:
             michigan_resident=not args.non_michigan,
             is_combo_maker=args.combo_maker,
             is_sports_parlay=args.sports_parlay,
+        )
+        snap["live_scanners"] = build_al08_live_scanner_snapshot(
+            bankroll_usd=args.bankroll_usd,
+            michigan_resident=not args.non_michigan,
         )
         if args.json:
             print(json.dumps(snap, indent=2, allow_nan=False))
