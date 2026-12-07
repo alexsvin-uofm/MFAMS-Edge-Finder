@@ -11,14 +11,14 @@ Living reference checklist compiled from our full 58-turn chat history across **
 ## 1. Priority Execution Tools for the `$1,500 -> ~$100,000` Fast-Track Plan
 *(Simulated in `edge_finder/fast_track_wealth.py`; live scanners and execution routers not yet built — Turns 51, 52, 54)*
 
-- [ ] **`FT-01` Michigan MGCB 12-Book Promo Hedge & Live `+EV` Steam Scanner + IRS Session Logger**
+- [x] **`FT-01` Michigan MGCB 12-Book Promo Hedge & Live `+EV` Steam Scanner + IRS Session Logger** *(wired in `edge_finder/mgcb_ev_session_scanner.py`, `GET /api/mgcb-scanner`, and `run_cockpit.py mgcb-scan`; live polling activates automatically when `ODDS_API_KEY` is provided)*
   - Pull live Michigan sportsbook lines (`DraftKings`, `FanDuel`, `bet365`, `Fanatics`, `Four Winds`, `Caesars`, `BetMGM`, `theScore Bet`, `Hard Rock`, `BetRivers`, `FireKeepers`, `Eagle`) via `the-odds-api.com` alongside de-vigged **Pinnacle + read-only Kalshi/Polymarket L2** fair probabilities (`0` sports orders placed on Kalshi/Poly inside MI).
   - Output exact **MGCB cross-book welcome bonus hedges** (`>72%` locked cash conversion for Stage 0) and **`$10`/`$25`-rounded single-sided `+EV` wagers** passing the 2026 `OBBBA §70114` (`90%` loss-cap) after-tax filter (`e >= +4.8%`).
   - Persist per-operator login/logout timestamps + start/end wallet balances (`Michigan RAB 2022-22` session accounting) and `32%` quarterly tax escrow (`1040-ES` + `MI-1040ES`) into SQLite.
 - [ ] **`FT-02` Local-PC `MNQ`/`MES` `15m ORB` Bot + `TopstepX (ProjectX)` / `CrossTrade` 8-Account EOD Copy-Router**
   - Local desktop execution runner (complying with Topstep's Personal Device Rule — `0` VPS/VPN) mirroring `15m ORB` signals across up to `5x Topstep + 3x MyFundedFutures` End-of-Day (`EOD`) `$100k` evaluations.
   - Enforce **atomic server-side OCO stop-losses**, `±5 min` `CPI`/`FOMC`/`NFP` flat blackouts, `>= 5s` minimum hold, `50%` consistency cap, two-regime HJB volatility step-down (`$340/day` Combine -> `$210/day` XFA), and the `+$4,500-$5,000` Payout #1 gate (protecting a `$2,500+` buffer above the `$0` MLL lock).
-- [ ] **`FT-03` Sub-Second Non-Sports Primary-Source Catalyst Pollers -> Kalshi `IOC <= 60c` Sniper**
+- [x] **`FT-03` Sub-Second Non-Sports Primary-Source Catalyst Pollers -> Kalshi `IOC <= 60c` Sniper** *(keyless SEC EDGAR `8-K`/`EFFECT`, SCOTUS syllabus, EIA surprise parsers & `IOC <= 60c` + `15-30s` `90c+` resale ladder wired in `edge_finder/catalyst_sniper.py`, `GET /api/catalyst-sniper`, and `run_cockpit.py catalyst-sniper`; paid Twilio SIP + Deepgram Nova-3 ASR voiceprint stream remains optional)*
   - Wire live `SEC EDGAR PDS / WebSocket` (`Item 1.01` M&A, `Item 5.02` CEO, `EFFECT` notices; filter out procedural `S-1/A`), `10:00 AM ET` `SCOTUS` slip-opinion syllabus poller, and `10:30 AM ET` `EIA` release poller directly into `KalshiOrderManager` (`IOC <= 60c` hard cap + `15-30s` resale into `90c+` bids).
   - Build `Twilio PSTN SIP` -> `Deepgram Nova-3` streaming ASR + **`>= 1.2s` `pyannote`/`WeSpeaker` executive voiceprint match (`>= 0.82` cosine similarity)** so analyst Q&A mentions never trigger false CEO-mention buys.
 
@@ -57,12 +57,12 @@ Living reference checklist compiled from our full 58-turn chat history across **
 
 ### 4A. Prediction Markets & Crypto Microstructure
 - [ ] **`AL-01` Polymarket On-Chain Polygon "Fresh-Wallet / Insider Sweep" Radar -> Kalshi Cross-Fire (`Turns 15, 16`)**: Monitor Polygon RPC / Polymarket Data API for `< 48h`-old wallets freshly funded with `>= $10k USDC` sweeping sleepy niche books, then query `edge_finder/pair_matcher.py` to lift/re-quote lagging Kalshi counterparts.
-- [ ] **`AL-02` Crypto Liquidation Cascade Telemetry (`Binance @forceOrder` + `Hyperliquid` Liquidation Pockets, `Turn 18`)**: Subscribe to Binance `forceOrder` WebSocket + Hyperliquid public on-chain liquidation bands to ride forced `KXBTC15M` short-squeeze cascades and pre-emptively pull passive maker quotes before liquidation sweeps.
+- [x] **`AL-02` Crypto Liquidation Cascade Telemetry (`Binance @forceOrder` + `Hyperliquid` Liquidation Pockets, `Turn 18`)**: Wired in `edge_finder/causal_telemetry_and_cascades.py` (`CryptoLiquidationCascadeEngine`), `GET /api/telemetry-radar`, and `run_cockpit.py telemetry-radar` to ride forced `KXBTC15M` short-squeeze cascades and emit pre-emptive `PULL_QUOTES` / spread-widen directives before liquidation sweeps.
 - [ ] **`AL-03` Station-Level Airport Weather `EMOS / Quantile LightGBM` Pipeline (`Model 1, Turn 11`)**: Ingest 10 years of `Iowa State Mesonet (IEM)` 5-min `METAR` + archived `HRRR`/`GFS`/`ECMWF` data for `KMDW`, `KNYC`, `KMIA`, `KAUS`, `KLAX` to learn wind-bearing (lake/sea breeze), cloud-ceiling, and morning heating-slope biases.
 - [ ] **`AL-04` CEO Habit Priors + Same-Week Sector Analyst Contagion NLP (`Model 2, Turn 11`)**: Model executive quarter-over-quarter vocabulary persistence and cross-company Wall Street analyst Q&A contagion (e.g., Tuesday `MSFT` analyst questions predicting Thursday `AMZN` Q&A phrases).
 - [ ] **`AL-05` Political Poll-Aggregator Formula Aging & Rotten Tomatoes Critic `IRT` (`Model 3, Turn 11`)**: Reconstruct exact poll drop-off windows on RCP / Silver / 538 approval averages, and fit per-critic Item-Response Theory (`IRT`) generosity scores to predict early indie-festival review inflation vs. late mainstream critic dilution.
 - [ ] **`AL-06` Election-Night County-Residual Spatial Gaussian Process & Mid-Major `NCAAB` `hoopR` Player `RAPM` (`Model 4, Turn 11`)**.
-- [ ] **`AL-07` Four "Weird Causal Telemetry" Undiscovered Niches (`Turn 17`)**:
+- [x] **`AL-07` Four "Weird Causal Telemetry" Undiscovered Niches (`Turn 17`)**: All 4 keyless parsers & SSRF/TLS-safe async pollers wired in `edge_finder/causal_telemetry_and_cascades.py`, `GET /api/telemetry-radar`, and `run_cockpit.py telemetry-radar`:
   1. **`FAA ATCSCC` Hub Ground-Stop XMLs -> `KXTSA` Passenger Drop** (`18h` lead ahead of next-morning `9:00 AM` TSA print).
   2. **NOAA `GOES-East` 5-Min Satellite Cloud-Shadow Pixels over Airport Runway GPS -> `KXHIGH*` Early Peak Detector** (`25m` lead before tarmac thermometer stalls).
   3. **SSL Certificate Transparency Logs (`crt.sh`) & Package Registries -> Tech/AI Launch Contracts** (spotting new `*.openai.com` / `*.apple.com` certs before product press releases).

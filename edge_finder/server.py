@@ -35,6 +35,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from .al08_pods import build_al08_live_scanner_snapshot
 
 from .bus import BookTopology, MarketEvent, UnifiedEventBus
+from .catalyst_sniper import build_default_catalyst_sniper_snapshot
+from .causal_telemetry_and_cascades import build_default_telemetry_and_cascade_snapshot
 from .cloud_daemon import CloudTraderDaemon, build_default_cloud_status_snapshot
 from .compounding_sim import build_default_compounding_snapshot
 from .crypto_futures_equities import BankrollTierComparisonEngine, Btc15mExactKernelPricer
@@ -49,6 +51,7 @@ from .kalshi_zero_fee_altdata import build_default_altdata_niches_snapshot
 from .lip_rebate_maker import build_default_lip_maker_snapshot
 from .liquidity_pool import LiquidityPoolArchitect
 from .market_scanner import build_default_scanner_snapshot
+from .mgcb_ev_session_scanner import build_default_mgcb_scanner_snapshot
 from .microstructure_toxicity import build_default_toxicity_snapshot
 from .models import FeeEngine, LiquidityRole, PromotionStage, Venue, monotonic_epoch_ns
 from .orderbook import CrossVenueBookPair
@@ -994,6 +997,27 @@ def create_cockpit_app(
             )
         )
         return JSONResponse(payload)
+
+    @app.get("/api/telemetry-radar")
+    async def get_telemetry_radar() -> JSONResponse:
+        """Evaluates AL-07 (FAA ATCSCC, GOES-East, crt.sh, CFTC 40.2) and AL-02 (Binance/Hyperliquid cascade) feeds."""
+        async with compute_sem:
+            snap = await asyncio.to_thread(build_default_telemetry_and_cascade_snapshot)
+        return JSONResponse(_to_json_safe(snap))
+
+    @app.get("/api/mgcb-scanner")
+    async def get_mgcb_scanner() -> JSONResponse:
+        """Evaluates FT-01 MI MGCB 12-book Stage 0 promo hedges, OBBBA §70114 +EV steam, and RAB 2022-22 escrow."""
+        async with compute_sem:
+            snap = await asyncio.to_thread(build_default_mgcb_scanner_snapshot)
+        return JSONResponse(_to_json_safe(snap))
+
+    @app.get("/api/catalyst-sniper")
+    async def get_catalyst_sniper() -> JSONResponse:
+        """Evaluates FT-03 SEC EDGAR / SCOTUS / EIA catalyst parsers and Kalshi IOC <= 60c sniper plans."""
+        async with compute_sem:
+            snap = await asyncio.to_thread(build_default_catalyst_sniper_snapshot)
+        return JSONResponse(_to_json_safe(snap))
 
     @app.get("/api/fastcore-bench")
     async def get_fastcore_bench(iterations: Optional[float] = None) -> JSONResponse:

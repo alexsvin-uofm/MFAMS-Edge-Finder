@@ -106,6 +106,8 @@ from typing import List
 
 from edge_finder.al08_pods import build_al08_live_scanner_snapshot
 from edge_finder.bus import UnifiedEventBus
+from edge_finder.catalyst_sniper import build_default_catalyst_sniper_snapshot
+from edge_finder.causal_telemetry_and_cascades import build_default_telemetry_and_cascade_snapshot
 from edge_finder.cloud_daemon import (
     CloudDaemonConfig,
     CloudDaemonMode,
@@ -125,6 +127,7 @@ from edge_finder.equities_spillover import build_default_equities_snapshot
 from edge_finder.fastcore_bridge import benchmark_fastcore
 from edge_finder.fast_track_wealth import build_default_fast_track_snapshot
 from edge_finder.hist_backfill import HistoricalBackfiller
+from edge_finder.mgcb_ev_session_scanner import build_default_mgcb_scanner_snapshot
 from edge_finder.kalshi_executor import (
     KalshiEnvironment,
     KalshiExecutionClient,
@@ -1027,6 +1030,24 @@ def main() -> None:
     p_kp.add_argument("--non-michigan", action="store_true", help="Unlock out-of-state Kalshi sports tag")
     p_kp.add_argument("--json", action="store_true", help="Emit strict JSON output")
 
+    p_tr = sub.add_parser(
+        "telemetry-radar",
+        help="Run AL-07 (FAA ATCSCC, GOES-East, crt.sh, CFTC 40.2) & AL-02 (Binance/Hyperliquid cascade) snapshot",
+    )
+    p_tr.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
+    p_mgcb = sub.add_parser(
+        "mgcb-scan",
+        help="Run FT-01 Michigan MGCB 12-book promo hedge, OBBBA §70114 +EV steam & RAB 2022-22 escrow snapshot",
+    )
+    p_mgcb.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
+    p_cat = sub.add_parser(
+        "catalyst-sniper",
+        help="Run FT-03 SEC EDGAR / SCOTUS / EIA catalyst parser & Kalshi IOC <= 60c sniper snapshot",
+    )
+    p_cat.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
     args = parser.parse_args()
 
     if args.cmd == "allocate":
@@ -1916,6 +1937,27 @@ def main() -> None:
                 f"True t5={tkt['student_t5_copula_prob_cents']:.3f}c | ROI={tkt['roi_pct']:+.1f}% | "
                 f"SlateStake=${tkt['recommended_total_slate_stake_usd']:.2f} (${tkt['recommended_per_ticket_stake_usd']:.2f}/leg) -> {tkt['verdict']}"
             )
+    elif args.cmd == "telemetry-radar":
+        snap = build_default_telemetry_and_cascade_snapshot()
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            print("=== AL-07 CAUSAL TELEMETRY & AL-02 CRYPTO LIQUIDATION CASCADE RADAR ===")
+            print(json.dumps(snap, indent=2, allow_nan=False))
+    elif args.cmd == "mgcb-scan":
+        snap = build_default_mgcb_scanner_snapshot()
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            print("=== FT-01 MICHIGAN MGCB 12-BOOK PROMO HEDGE, +EV STEAM & RAB 2022-22 LOGGER ===")
+            print(json.dumps(snap, indent=2, allow_nan=False))
+    elif args.cmd == "catalyst-sniper":
+        snap = build_default_catalyst_sniper_snapshot()
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            print("=== FT-03 SEC EDGAR / SCOTUS / EIA CATALYST -> KALSHI IOC <= 60c SNIPER ===")
+            print(json.dumps(snap, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":
