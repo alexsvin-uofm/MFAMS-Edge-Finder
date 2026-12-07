@@ -386,7 +386,7 @@ class R4R5IntegrationTests(unittest.TestCase):
                     with redirect_stdout(buf_list):
                         run_cockpit.main()
             self.assertEqual(len(captured_parsers), 1)
-            self.assertEqual(len(captured_parsers[0].choices), 31)
+            self.assertEqual(len(captured_parsers[0].choices), 33)
             listed = json.loads(buf_list.getvalue())
             self.assertEqual(listed["count"], 2)
 
@@ -464,11 +464,13 @@ class R4R5IntegrationTests(unittest.TestCase):
         backlog = (REPO_ROOT / "TO_BE_IMPLEMENTED.md").read_text(encoding="utf-8")
         for checked_id in (
             "FT-01",
+            "FT-02",
             "FT-03",
             "OR-01",
             "OR-02",
             "OR-03",
             "OR-04",
+            "OR-05",
             "DX-01",
             "DX-03",
             "AL-01",
@@ -479,9 +481,11 @@ class R4R5IntegrationTests(unittest.TestCase):
             "AL-06",
             "AL-07",
             "AL-08",
+            "EQ-01",
             "EQ-02",
             "EQ-03",
             "EQ-04",
+            "EQ-05",
             "EQ-06",
         ):
             self.assertRegex(
@@ -490,10 +494,7 @@ class R4R5IntegrationTests(unittest.TestCase):
                 f"{checked_id} should be checked [x] in TO_BE_IMPLEMENTED.md",
             )
         for unchecked_id in (
-            "FT-02",
-            "OR-05",
             "DX-02",
-            "EQ-01",
             "OP-01",
         ):
             self.assertRegex(

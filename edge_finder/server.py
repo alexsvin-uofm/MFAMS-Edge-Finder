@@ -37,6 +37,7 @@ from .al08_pods import build_al08_live_scanner_snapshot
 from .bus import BookTopology, MarketEvent, UnifiedEventBus
 from .catalyst_sniper import build_default_catalyst_sniper_snapshot
 from .causal_telemetry_and_cascades import build_default_telemetry_and_cascade_snapshot
+from .cboe_cme_feeds import build_default_cboe_cme_feeds_snapshot
 from .cloud_daemon import CloudTraderDaemon, build_default_cloud_status_snapshot
 from .compounding_sim import build_default_compounding_snapshot
 from .crypto_futures_equities import BankrollTierComparisonEngine, Btc15mExactKernelPricer
@@ -59,6 +60,7 @@ from .ncaab_and_transcript_feeds import build_default_ncaab_and_transcript_snaps
 from .orderbook import CrossVenueBookPair
 from .parlay_pricer import ParlayCorrelationPricer, ParlayLeg
 from .polymarket_whale_crossfire import build_default_whale_crossfire_snapshot
+from .prop_orb_copy_router import build_default_prop_orb_snapshot
 from .risk_guardian import RiskGuardian
 from .security_guard import (
     SECURITY_RESPONSE_HEADERS,
@@ -1041,6 +1043,20 @@ def create_cockpit_app(
         """Evaluates AL-03..AL-06 statistical/ML alpha models (Weather EMOS, CEO Habit/Contagion, Poll/IRT, GP/RAPM)."""
         async with compute_sem:
             snap = await asyncio.to_thread(build_default_ml_alpha_snapshot)
+        return JSONResponse(_to_json_safe(snap))
+
+    @app.get("/api/prop-orb")
+    async def get_prop_orb() -> JSONResponse:
+        """Evaluates FT-02 local-PC MNQ/MES 15m ORB + 8-account TopstepX/CrossTrade EOD copy-router guardrails."""
+        async with compute_sem:
+            snap = await asyncio.to_thread(build_default_prop_orb_snapshot)
+        return JSONResponse(_to_json_safe(snap))
+
+    @app.get("/api/cboe-cme")
+    async def get_cboe_cme() -> JSONResponse:
+        """Evaluates OR-05 Cboe SPXW 0DTE digital wedge (KXINX) and CME ZQ Fed Funds FOMC jump (KXFED) feeds."""
+        async with compute_sem:
+            snap = await asyncio.to_thread(build_default_cboe_cme_feeds_snapshot)
         return JSONResponse(_to_json_safe(snap))
 
     @app.get("/api/fastcore-bench")

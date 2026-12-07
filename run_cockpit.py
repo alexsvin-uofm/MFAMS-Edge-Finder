@@ -108,6 +108,7 @@ from edge_finder.al08_pods import build_al08_live_scanner_snapshot
 from edge_finder.bus import UnifiedEventBus
 from edge_finder.catalyst_sniper import build_default_catalyst_sniper_snapshot
 from edge_finder.causal_telemetry_and_cascades import build_default_telemetry_and_cascade_snapshot
+from edge_finder.cboe_cme_feeds import build_default_cboe_cme_feeds_snapshot
 from edge_finder.cloud_daemon import (
     CloudDaemonConfig,
     CloudDaemonMode,
@@ -131,6 +132,7 @@ from edge_finder.mgcb_ev_session_scanner import build_default_mgcb_scanner_snaps
 from edge_finder.ml_alpha_models import build_default_ml_alpha_snapshot
 from edge_finder.ncaab_and_transcript_feeds import build_default_ncaab_and_transcript_snapshot
 from edge_finder.polymarket_whale_crossfire import build_default_whale_crossfire_snapshot
+from edge_finder.prop_orb_copy_router import build_default_prop_orb_snapshot
 from edge_finder.kalshi_executor import (
     KalshiEnvironment,
     KalshiExecutionClient,
@@ -1069,6 +1071,18 @@ def main() -> None:
     )
     p_ml.add_argument("--json", action="store_true", help="Emit strict JSON output")
 
+    p_orb = sub.add_parser(
+        "prop-orb",
+        help="Run FT-02 local-PC MNQ/MES 15m ORB & 8-account TopstepX/CrossTrade EOD copy-router snapshot",
+    )
+    p_orb.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
+    p_cc = sub.add_parser(
+        "cboe-cme",
+        help="Run OR-05 Cboe SPXW 0DTE (KXINX) & CME ZQ Fed Funds (KXFED) feed normalizer snapshot",
+    )
+    p_cc.add_argument("--json", action="store_true", help="Emit strict JSON output")
+
     args = parser.parse_args()
 
     if args.cmd == "allocate":
@@ -1999,6 +2013,20 @@ def main() -> None:
             print(json.dumps(snap, indent=2, allow_nan=False))
         else:
             print("=== AL-03..AL-06 STATISTICAL / ML ALPHA MODELS SNAPSHOT ===")
+            print(json.dumps(snap, indent=2, allow_nan=False))
+    elif args.cmd == "prop-orb":
+        snap = build_default_prop_orb_snapshot()
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            print("=== FT-02 LOCAL-PC MNQ/MES 15M ORB & 8-ACCOUNT EOD COPY-ROUTER ===")
+            print(json.dumps(snap, indent=2, allow_nan=False))
+    elif args.cmd == "cboe-cme":
+        snap = build_default_cboe_cme_feeds_snapshot()
+        if args.json:
+            print(json.dumps(snap, indent=2, allow_nan=False))
+        else:
+            print("=== OR-05 CBOE SPXW 0DTE (KXINX) & CME ZQ FED FUNDS (KXFED) FEEDS ===")
             print(json.dumps(snap, indent=2, allow_nan=False))
 
 
